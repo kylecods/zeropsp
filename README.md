@@ -176,3 +176,18 @@ dotnet run -c Release --project src/ZeroPsp.Tools -- extract-asm obj/Release/net
 ## Documentation
 
 - **[Architecture & Under the Hood](docs/architecture.md)** — Deep dive into the layered architecture, Roslyn source generation of MIPS32 stubs, ELF-to-PRX relocation conversion, GE command lists, memory arenas, and the `PspApp` runtime lifecycle.
+
+---
+
+## Credits & Acknowledgments
+
+- **[SharpProspero](https://github.com/SvenGDK/SharpProspero)** by SvenGDK — Inspiration for the safe, lifecycle-managed `PspApp` (`OnLoad` / `OnFrame` / `OnUnload`) application model.
+- **[zero-csharp](https://github.com/OnurGumus/zero-csharp)** by Onur Gumus — The Zero C# / NativeAOT-LLVM compilation and arena-backed memory model that ZeroPsp.Sdk targets.
+- **[rust-psp](https://github.com/AndrewAltimit/rust-psp)** — Architectural inspiration for a clean-room, LLVM-based PSP SDK with pure display-list `gu` bindings and zero `psp-gcc` dependency.
+- **[pspsdk](https://github.com/pspdev/pspsdk)** (`pspdev`) — Community hardware documentation, NID/syscall conventions, and PSP homebrew ecosystem reference.
+
+---
+
+## License
+
+This project is licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see the [LICENSE](LICENSE) file for details.

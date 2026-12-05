@@ -4,6 +4,7 @@
     <PackageId>ZeroPsp.Sdk</PackageId>
     <Version>0.1.0-preview.1</Version>
     <Authors>ZeroPsp Contributors</Authors>
+    <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
     <Description>Clean-room PlayStation Portable SDK for Zero C# including MSBuild pipeline, linker script, crt0.s, vfpu_math.s, ZeroPsp.Sys, ZeroPsp.Gu, ZeroPsp.Gum, ZeroPsp.Core, source generators, and packaging tools.</Description>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <IsPackable>true</IsPackable>
