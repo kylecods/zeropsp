@@ -1,0 +1,26 @@
+<Project>
+  <PropertyGroup Condition="'$(ZeroTarget)' == 'psp'">
+    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+    <ZeroPspBuildDir>$(MSBuildThisFileDirectory)</ZeroPspBuildDir>
+    <ZeroPspLinkerScript Condition="'$(ZeroPspLinkerScript)' == ''">$(MSBuildThisFileDirectory)psp.ld</ZeroPspLinkerScript>
+    <ZeroPspCrt0Path Condition="'$(ZeroPspCrt0Path)' == ''">$(MSBuildThisFileDirectory)crt0.s</ZeroPspCrt0Path>
+    <ZeroPspVfpuMathPath Condition="'$(ZeroPspVfpuMathPath)' == ''">$(MSBuildThisFileDirectory)vfpu_math.s</ZeroPspVfpuMathPath>
+    <ZeroPspVfpuLibPath Condition="'$(ZeroPspVfpuLibPath)' == ''"></ZeroPspVfpuLibPath>
+    <ZeroPspEnableVfpu Condition="'$(ZeroPspEnableVfpu)' == ''">false</ZeroPspEnableVfpu>
+    <ZeroPspClangPath Condition="'$(ZeroPspClangPath)' == ''">clang</ZeroPspClangPath>
+    <ZeroPspLldPath Condition="'$(ZeroPspLldPath)' == ''">ld.lld</ZeroPspLldPath>
+    <ZeroPspClangFlags>-target mipsel-unknown-none -mabi=32 -mcpu=mips32r2 -msingle-float -fno-pic -mno-abicalls -G0</ZeroPspClangFlags>
+    <ZeroPspCompilerRtPath Condition="'$(ZeroPspCompilerRtPath)' == ''"></ZeroPspCompilerRtPath>
+    <ZeroPspPpssppPath Condition="'$(ZeroPspPpssppPath)' == ''">PPSSPPHeadless</ZeroPspPpssppPath>
+    <ZeroPspPpssppArgs Condition="'$(ZeroPspPpssppArgs)' == ''"></ZeroPspPpssppArgs>
+    <ZeroPspDiscId Condition="'$(ZeroPspDiscId)' == ''">UCJS10041</ZeroPspDiscId>
+    <ZeroPspDiscVersion Condition="'$(ZeroPspDiscVersion)' == ''">1.00</ZeroPspDiscVersion>
+    <ZeroPspSystemVersion Condition="'$(ZeroPspSystemVersion)' == ''">1.00</ZeroPspSystemVersion>
+    <ZeroPspIcon0Path Condition="'$(ZeroPspIcon0Path)' == ''">NULL</ZeroPspIcon0Path>
+    <ZeroPspIcon1Path Condition="'$(ZeroPspIcon1Path)' == ''">NULL</ZeroPspIcon1Path>
+    <ZeroPspPic0Path Condition="'$(ZeroPspPic0Path)' == ''">NULL</ZeroPspPic0Path>
+    <ZeroPspPic1Path Condition="'$(ZeroPspPic1Path)' == ''">NULL</ZeroPspPic1Path>
+    <ZeroPspSnd0Path Condition="'$(ZeroPspSnd0Path)' == ''">NULL</ZeroPspSnd0Path>
+    <ZeroPspDataPsarPath Condition="'$(ZeroPspDataPsarPath)' == ''">NULL</ZeroPspDataPsarPath>
+  </PropertyGroup>
+</Project>

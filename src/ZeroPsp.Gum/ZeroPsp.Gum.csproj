@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <AssemblyName>ZeroPsp.Gum</AssemblyName>
+    <RootNamespace>ZeroPsp.Gum</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Description>Clean-room PlayStation Portable single-precision 3D math, 32-deep matrix stack, and Allegrex VFPU bindings for ZeroPsp.Sdk.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ZeroPsp.Gu\ZeroPsp.Gu.csproj" />
+  </ItemGroup>
+</Project>

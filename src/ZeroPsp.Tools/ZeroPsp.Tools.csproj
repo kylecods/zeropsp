@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <AssemblyName>ZeroPsp.Tools</AssemblyName>
+    <RootNamespace>ZeroPsp.Tools</RootNamespace>
+    <Description>Clean-room PlayStation Portable binary packaging tools (prxgen, mksfo, pack-pbp) for ZeroPsp.Sdk.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ZeroPsp.Tools.Tests" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,84 @@
+<Project>
+  <PropertyGroup Condition="'$(ZeroTarget)' == 'psp'">
+    <CompilerGeneratedFilesOutputPath Condition="'$(CompilerGeneratedFilesOutputPath)' == ''">$(IntermediateOutputPath)zeropsp-gen</CompilerGeneratedFilesOutputPath>
+    <ZeroPspTitle Condition="'$(ZeroPspTitle)' == ''">$(AssemblyName)</ZeroPspTitle>
+    <ZeroPspToolsDll Condition="'$(ZeroPspToolsDll)' == '' and Exists('$(MSBuildThisFileDirectory)..\tools\net11.0\ZeroPsp.Tools.dll')">$(MSBuildThisFileDirectory)..\tools\net11.0\ZeroPsp.Tools.dll</ZeroPspToolsDll>
+    <ZeroPspToolsDll Condition="'$(ZeroPspToolsDll)' == ''">$(MSBuildThisFileDirectory)..\..\ZeroPsp.Tools\bin\$(Configuration)\net11.0\ZeroPsp.Tools.dll</ZeroPspToolsDll>
+    <ZeroPspAsmDir>$(IntermediateOutputPath)zeropsp-asm\</ZeroPspAsmDir>
+    <ZeroPspObjDir>$(IntermediateOutputPath)zeropsp-obj\</ZeroPspObjDir>
+    <ZeroPspPackageDir>$(OutputPath)psp\</ZeroPspPackageDir>
+    <ZeroPspElfPath>$(ZeroPspObjDir)$(AssemblyName).elf</ZeroPspElfPath>
+    <ZeroPspPrxPath>$(ZeroPspObjDir)$(AssemblyName).prx</ZeroPspPrxPath>
+    <ZeroPspSfoPath>$(ZeroPspObjDir)PARAM.SFO</ZeroPspSfoPath>
+    <ZeroPspEbootPath>$(ZeroPspPackageDir)EBOOT.PBP</ZeroPspEbootPath>
+    <RunDependsOn>$(RunDependsOn);ZeroPspBuildPbp</RunDependsOn>
+    <RunCommand>$(ZeroPspPpssppPath)</RunCommand>
+    <RunArguments>$(ZeroPspPpssppArgs) &quot;$(ZeroPspEbootPath)&quot;</RunArguments>
+  </PropertyGroup>
+
+  <Target Name="ZeroPspExtractAssembly"
+          Condition="'$(ZeroTarget)' == 'psp'"
+          AfterTargets="CoreCompile">
+    <MakeDir Directories="$(ZeroPspAsmDir);$(ZeroPspObjDir);$(ZeroPspPackageDir)" />
+    <Exec Command="dotnet &quot;$(ZeroPspToolsDll)&quot; extract-asm &quot;$(CompilerGeneratedFilesOutputPath)&quot; &quot;$(ZeroPspAsmDir)&quot;" />
+  </Target>
+
+  <Target Name="ZeroPspCompileNative"
+          Condition="'$(ZeroTarget)' == 'psp'"
+          DependsOnTargets="ZeroPspExtractAssembly">
+    <Error Condition="'$(ZeroPspLlvmBitcode)' != '' and !Exists('$(ZeroPspLlvmBitcode)')"
+           Text="Specified ZeroPspLlvmBitcode file '$(ZeroPspLlvmBitcode)' does not exist." />
+
+    <Error Condition="'$(ZeroPspVfpuLibPath)' != '' and !Exists('$(ZeroPspVfpuLibPath)')"
+           Text="Specified ZeroPspVfpuLibPath file '$(ZeroPspVfpuLibPath)' does not exist." />
+
+    <PropertyGroup>
+      <_ZeroPspBitcodeArg Condition="'$(ZeroPspLlvmBitcode)' != ''">&quot;$(ZeroPspLlvmBitcode)&quot;</_ZeroPspBitcodeArg>
+    </PropertyGroup>
+
+    <Exec Command="&quot;$(ZeroPspClangPath)&quot; $(ZeroPspClangFlags) -c &quot;$(ZeroPspCrt0Path)&quot; -o &quot;$(ZeroPspObjDir)crt0.o&quot;" />
+
+    <Exec Condition="'$(ZeroPspEnableVfpu)' == 'true' and Exists('$(ZeroPspVfpuMathPath)')"
+          Command="&quot;$(ZeroPspClangPath)&quot; $(ZeroPspClangFlags) -c &quot;$(ZeroPspVfpuMathPath)&quot; -o &quot;$(ZeroPspObjDir)vfpu_math.o&quot;" />
+
+    <Exec Condition="Exists('$(ZeroPspAsmDir)psp_module_info.s')"
+          Command="&quot;$(ZeroPspClangPath)&quot; $(ZeroPspClangFlags) -c &quot;$(ZeroPspAsmDir)psp_module_info.s&quot; -o &quot;$(ZeroPspObjDir)psp_module_info.o&quot;" />
+
+    <Exec Condition="Exists('$(ZeroPspAsmDir)psp_stubs.s')"
+          Command="&quot;$(ZeroPspClangPath)&quot; $(ZeroPspClangFlags) -c &quot;$(ZeroPspAsmDir)psp_stubs.s&quot; -o &quot;$(ZeroPspObjDir)psp_stubs.o&quot;" />
+
+    <Exec Condition="'$(_ZeroPspBitcodeArg)' != ''"
+          Command="&quot;$(ZeroPspClangPath)&quot; $(ZeroPspClangFlags) -O2 -c $(_ZeroPspBitcodeArg) -o &quot;$(ZeroPspObjDir)app.o&quot;" />
+  </Target>
+
+  <Target Name="ZeroPspLinkElf"
+          Condition="'$(ZeroTarget)' == 'psp'"
+          DependsOnTargets="ZeroPspCompileNative">
+    <ItemGroup>
+      <_ZeroPspObjectFiles Include="$(ZeroPspObjDir)crt0.o" />
+      <_ZeroPspObjectFiles Include="$(ZeroPspObjDir)vfpu_math.o" Condition="Exists('$(ZeroPspObjDir)vfpu_math.o')" />
+      <_ZeroPspObjectFiles Include="$(ZeroPspVfpuLibPath)" Condition="'$(ZeroPspVfpuLibPath)' != '' and Exists('$(ZeroPspVfpuLibPath)')" />
+      <_ZeroPspObjectFiles Include="$(ZeroPspObjDir)psp_module_info.o" Condition="Exists('$(ZeroPspObjDir)psp_module_info.o')" />
+      <_ZeroPspObjectFiles Include="$(ZeroPspObjDir)psp_stubs.o" Condition="Exists('$(ZeroPspObjDir)psp_stubs.o')" />
+      <_ZeroPspObjectFiles Include="$(ZeroPspObjDir)app.o" Condition="Exists('$(ZeroPspObjDir)app.o')" />
+      <_ZeroPspObjectFiles Include="$(ZeroPspCompilerRtPath)" Condition="'$(ZeroPspCompilerRtPath)' != '' and Exists('$(ZeroPspCompilerRtPath)')" />
+    </ItemGroup>
+
+    <Exec Command="&quot;$(ZeroPspLldPath)&quot; -T &quot;$(ZeroPspLinkerScript)&quot; --emit-relocs --gc-sections -o &quot;$(ZeroPspElfPath)&quot; @(_ZeroPspObjectFiles->'&quot;%(Identity)&quot;', ' ')" />
+  </Target>
+
+  <Target Name="ZeroPspBuildPbp"
+          Condition="'$(ZeroTarget)' == 'psp'"
+          AfterTargets="Build"
+          DependsOnTargets="ZeroPspLinkElf">
+    <Exec Command="dotnet &quot;$(ZeroPspToolsDll)&quot; prxgen &quot;$(ZeroPspElfPath)&quot; &quot;$(ZeroPspPrxPath)&quot;" />
+    <Exec Command="dotnet &quot;$(ZeroPspToolsDll)&quot; mksfo &quot;$(ZeroPspTitle)&quot; &quot;$(ZeroPspSfoPath)&quot; --disc-id &quot;$(ZeroPspDiscId)&quot; --disc-version &quot;$(ZeroPspDiscVersion)&quot; --system-ver &quot;$(ZeroPspSystemVersion)&quot;" />
+    <Exec Command="dotnet &quot;$(ZeroPspToolsDll)&quot; pack-pbp &quot;$(ZeroPspEbootPath)&quot; &quot;$(ZeroPspSfoPath)&quot; &quot;$(ZeroPspIcon0Path)&quot; &quot;$(ZeroPspIcon1Path)&quot; &quot;$(ZeroPspPic0Path)&quot; &quot;$(ZeroPspPic1Path)&quot; &quot;$(ZeroPspSnd0Path)&quot; &quot;$(ZeroPspPrxPath)&quot; &quot;$(ZeroPspDataPsarPath)&quot;" />
+  </Target>
+
+  <Target Name="ZeroPspRun"
+          Condition="'$(ZeroTarget)' == 'psp'"
+          DependsOnTargets="ZeroPspBuildPbp">
+    <Exec Command="&quot;$(RunCommand)&quot; $(RunArguments)" />
+  </Target>
+</Project>

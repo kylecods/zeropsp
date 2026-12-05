@@ -1,0 +1,37 @@
+# Implementation plan (local working reference)
+docs/implementation-plan.md
+
+# .NET build artifacts
+bin/
+obj/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.nupkg
+*.snupkg
+TestResults/
+BenchmarkDotNet.Artifacts/
+
+# IDE / Editor
+.vs/
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Native / PSP intermediate outputs
+*.o
+*.bc
+*.elf
+*.prx
+*.sfo
+*.pbp
+*.PBP
+*.SFO

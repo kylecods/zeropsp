@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <AssemblyName>ZeroPsp.Gu</AssemblyName>
+    <RootNamespace>ZeroPsp.Gu</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Description>Clean-room PlayStation Portable Graphics Engine (GE) display-list builder and 16x8 texture swizzler for ZeroPsp.Sdk.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ZeroPsp.Core" />
+    <InternalsVisibleTo Include="ZeroPsp.Gu.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ZeroPsp.Sys\ZeroPsp.Sys.csproj" />
+  </ItemGroup>
+</Project>

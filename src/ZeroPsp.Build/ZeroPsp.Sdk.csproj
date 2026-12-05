@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <PackageId>ZeroPsp.Sdk</PackageId>
+    <Version>0.1.0-preview.1</Version>
+    <Authors>ZeroPsp Contributors</Authors>
+    <Description>Clean-room PlayStation Portable SDK for Zero C# including MSBuild pipeline, linker script, crt0.s, vfpu_math.s, ZeroPsp.Sys, ZeroPsp.Gu, ZeroPsp.Gum, ZeroPsp.Core, source generators, and packaging tools.</Description>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <IsPackable>true</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ZeroPsp.Core\ZeroPsp.Core.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="..\ZeroPsp.Generators\ZeroPsp.Generators.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="..\ZeroPsp.Gu\ZeroPsp.Gu.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="..\ZeroPsp.Gum\ZeroPsp.Gum.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="..\ZeroPsp.Sys\ZeroPsp.Sys.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="..\ZeroPsp.Tools\ZeroPsp.Tools.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="build\**\*">
+      <Pack>true</Pack>
+      <PackagePath>build\</PackagePath>
+    </None>
+    <None Include="build\**\*">
+      <Pack>true</Pack>
+      <PackagePath>buildTransitive\</PackagePath>
+    </None>
+  </ItemGroup>
+
+  <Target Name="_CollectZeroPspSdkPackageFiles" BeforeTargets="_GetPackageFiles">
+    <ItemGroup>
+      <_ZeroPspLibFiles Include="..\ZeroPsp.Sys\bin\$(Configuration)\net11.0\ZeroPsp.Sys.dll" />
+      <_ZeroPspLibFiles Include="..\ZeroPsp.Gu\bin\$(Configuration)\net11.0\ZeroPsp.Gu.dll" />
+      <_ZeroPspLibFiles Include="..\ZeroPsp.Gum\bin\$(Configuration)\net11.0\ZeroPsp.Gum.dll" />
+      <_ZeroPspLibFiles Include="..\ZeroPsp.Core\bin\$(Configuration)\net11.0\ZeroPsp.Core.dll" />
+      <_ZeroPspGeneratorFiles Include="..\ZeroPsp.Generators\bin\$(Configuration)\netstandard2.0\ZeroPsp.Generators.dll" />
+      <_ZeroPspToolsFiles Include="..\ZeroPsp.Tools\bin\$(Configuration)\net11.0\ZeroPsp.Tools.*" />
+
+      <_PackageFiles Include="@(_ZeroPspLibFiles)" PackagePath="lib\net11.0\" />
+      <_PackageFiles Include="@(_ZeroPspGeneratorFiles)" PackagePath="analyzers\dotnet\cs\" />
+      <_PackageFiles Include="@(_ZeroPspToolsFiles)" PackagePath="tools\net11.0\" />
+    </ItemGroup>
+  </Target>
+</Project>

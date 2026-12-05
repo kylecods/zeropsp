@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "ZeroPsp Contributors",
+  "classifications": [
+    "Console",
+    "PSP",
+    "Game",
+    "ZeroC#"
+  ],
+  "identity": "ZeroPsp.App.CSharp",
+  "name": "Zero C# PSP Homebrew Application",
+  "shortName": "zeropsp",
+  "sourceName": "ZeroPspApp",
+  "tags": {
+    "language": "C#",
+    "type": "project"
+  },
+  "preferNameDirectory": true
+}

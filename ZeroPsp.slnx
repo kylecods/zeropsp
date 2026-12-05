@@ -1,0 +1,21 @@
+<Solution>
+  <Folder Name="/samples/">
+    <Project Path="samples/HelloPsp/HelloPsp.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/ZeroPsp.Build/ZeroPsp.Sdk.csproj" />
+    <Project Path="src/ZeroPsp.Core/ZeroPsp.Core.csproj" />
+    <Project Path="src/ZeroPsp.Generators/ZeroPsp.Generators.csproj" />
+    <Project Path="src/ZeroPsp.Gu/ZeroPsp.Gu.csproj" />
+    <Project Path="src/ZeroPsp.Gum/ZeroPsp.Gum.csproj" />
+    <Project Path="src/ZeroPsp.Sys/ZeroPsp.Sys.csproj" />
+    <Project Path="src/ZeroPsp.Tools/ZeroPsp.Tools.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ZeroPsp.Core.Tests/ZeroPsp.Core.Tests.csproj" />
+    <Project Path="tests/ZeroPsp.Generators.Tests/ZeroPsp.Generators.Tests.csproj" />
+    <Project Path="tests/ZeroPsp.Gu.Tests/ZeroPsp.Gu.Tests.csproj" />
+    <Project Path="tests/ZeroPsp.Sys.Tests/ZeroPsp.Sys.Tests.csproj" />
+    <Project Path="tests/ZeroPsp.Tools.Tests/ZeroPsp.Tools.Tests.csproj" />
+  </Folder>
+</Solution>

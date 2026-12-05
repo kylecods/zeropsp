@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\..\src\ZeroPsp.Build\build\ZeroPsp.Build.props" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+    <ZeroPspTitle>Hello ZeroPsp</ZeroPspTitle>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ZeroPsp.Core\ZeroPsp.Core.csproj" />
+    <ProjectReference Include="..\..\src\ZeroPsp.Gu\ZeroPsp.Gu.csproj" />
+    <ProjectReference Include="..\..\src\ZeroPsp.Gum\ZeroPsp.Gum.csproj" />
+    <ProjectReference Include="..\..\src\ZeroPsp.Sys\ZeroPsp.Sys.csproj" />
+    <ProjectReference Include="..\..\src\ZeroPsp.Generators\ZeroPsp.Generators.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <Import Project="..\..\src\ZeroPsp.Build\build\ZeroPsp.Build.targets" />
+</Project>

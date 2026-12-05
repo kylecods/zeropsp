@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <AssemblyName>ZeroPsp.Core</AssemblyName>
+    <RootNamespace>ZeroPsp.Core</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Description>Clean-room high-level safe PSP APIs (Callbacks, DebugScreen, GamePad, File I/O) for ZeroPsp.Sdk.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ZeroPsp.Core.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ZeroPsp.Gu\ZeroPsp.Gu.csproj" />
+    <ProjectReference Include="..\ZeroPsp.Sys\ZeroPsp.Sys.csproj" />
+  </ItemGroup>
+</Project>

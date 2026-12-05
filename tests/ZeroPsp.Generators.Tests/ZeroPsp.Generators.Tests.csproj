@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="FluentAssertions" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ZeroPsp.Core\ZeroPsp.Core.csproj" />
+    <ProjectReference Include="..\..\src\ZeroPsp.Generators\ZeroPsp.Generators.csproj" />
+    <ProjectReference Include="..\..\src\ZeroPsp.Gu\ZeroPsp.Gu.csproj" />
+    <ProjectReference Include="..\..\src\ZeroPsp.Sys\ZeroPsp.Sys.csproj" />
+  </ItemGroup>
+</Project>
