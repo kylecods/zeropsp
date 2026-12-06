@@ -220,6 +220,30 @@ if (Test-LlvmInstalled) {
     $lldPath = (Get-Command ld.lld).Source
     Write-Ok "clang  => $clangPath"
     Write-Ok "ld.lld => $lldPath"
+
+    $clangTargets = & $clangPath --print-targets 2>$null | Out-String
+    if ($clangTargets -notmatch '\bmipsel\b') {
+        Write-Warn 'Installed Windows LLVM clang was built without the mipsel target; checking Zig (provides mipsel LLVM frontend)...'
+        $zigCmd = Get-Command zig -ErrorAction SilentlyContinue
+        $zigLink = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links\zig.exe'
+        if ($null -ne $zigCmd -or (Test-Path $zigLink)) {
+            $zigResolved = if ($null -ne $zigCmd) { $zigCmd.Source } else { $zigLink }
+            Write-Ok "zig    => $zigResolved"
+        }
+        else {
+            Write-Missing 'Zig (mipsel LLVM assembler/compiler)'
+            $missing.Add('Zig (mipsel LLVM frontend)')
+            if (-not $CheckOnly) {
+                if (Test-CommandExists 'winget') {
+                    Write-Host '  Installing Zig via winget...'
+                    & winget install --id zig.zig --exact --accept-source-agreements --accept-package-agreements
+                }
+                else {
+                    Write-Warn 'Install Zig from https://ziglang.org/download/ for mipsel support on Windows.'
+                }
+            }
+        }
+    }
 }
 else {
     Write-Missing 'LLVM (clang and ld.lld)'

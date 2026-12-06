@@ -142,13 +142,39 @@ $llvmDirs = @(
     (Join-Path $env:ProgramFiles 'LLVM\bin'),
     (Join-Path ${env:ProgramFiles(x86)} 'LLVM\bin')
 )
+$zigDirs = @(
+    (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links')
+)
 
 $resolvedClang = Resolve-ToolPath -ExplicitPath $ClangPath -ToolName 'clang' -FallbackDirs $llvmDirs
+$resolvedClangSubcommand = ''
+$resolvedTargetTriple = ''
 $resolvedLld = Resolve-ToolPath -ExplicitPath $LldPath -ToolName 'ld.lld' -FallbackDirs $llvmDirs
+
+function Test-ClangSupportsMipsel {
+    param([string]$ClangExe)
+    if ([string]::IsNullOrWhiteSpace($ClangExe) -or -not (Test-Path $ClangExe)) {
+        return $false
+    }
+    $targets = & $ClangExe --print-targets 2>$null | Out-String
+    return $targets -match '\bmipsel\b'
+}
+
+if ([string]::IsNullOrWhiteSpace($ClangPath) -and -not (Test-ClangSupportsMipsel -ClangExe $resolvedClang)) {
+    $resolvedZig = Resolve-ToolPath -ExplicitPath '' -ToolName 'zig' -FallbackDirs $zigDirs
+    if (-not [string]::IsNullOrWhiteSpace($resolvedZig)) {
+        $resolvedClang = $resolvedZig
+        $resolvedClangSubcommand = 'cc'
+        $resolvedTargetTriple = 'mipsel-freestanding-eabi'
+    }
+}
 
 if (-not $DryRun) {
     if ([string]::IsNullOrWhiteSpace($resolvedClang) -or [string]::IsNullOrWhiteSpace($resolvedLld)) {
-        throw 'LLVM (clang and ld.lld) was not found. Run .\scripts\setup.ps1 or pass -ClangPath and -LldPath.'
+        throw 'MIPS32 LLVM compiler (clang with mipsel target or zig) and ld.lld were not found. Run .\scripts\setup.ps1 or pass -ClangPath and -LldPath.'
+    }
+    if ([string]::IsNullOrWhiteSpace($resolvedClangSubcommand) -and -not (Test-ClangSupportsMipsel -ClangExe $resolvedClang)) {
+        throw "Found clang at '$resolvedClang', but it was built without the 'mipsel' LLVM target. Install Zig (.\scripts\setup.ps1) or pass a mipsel-enabled clang via -ClangPath."
     }
 }
 
@@ -165,6 +191,12 @@ $dotnetArgs.Add('-p:ZeroTarget=psp')
 
 if (-not [string]::IsNullOrWhiteSpace($resolvedClang)) {
     $dotnetArgs.Add("-p:ZeroPspClangPath=$resolvedClang")
+}
+if (-not [string]::IsNullOrWhiteSpace($resolvedClangSubcommand)) {
+    $dotnetArgs.Add("-p:ZeroPspClangSubcommand=$resolvedClangSubcommand")
+}
+if (-not [string]::IsNullOrWhiteSpace($resolvedTargetTriple)) {
+    $dotnetArgs.Add("-p:ZeroPspTargetTriple=$resolvedTargetTriple")
 }
 if (-not [string]::IsNullOrWhiteSpace($resolvedLld)) {
     $dotnetArgs.Add("-p:ZeroPspLldPath=$resolvedLld")

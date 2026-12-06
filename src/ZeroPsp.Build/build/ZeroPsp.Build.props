@@ -8,8 +8,11 @@
     <ZeroPspVfpuLibPath Condition="'$(ZeroPspVfpuLibPath)' == ''"></ZeroPspVfpuLibPath>
     <ZeroPspEnableVfpu Condition="'$(ZeroPspEnableVfpu)' == ''">false</ZeroPspEnableVfpu>
     <ZeroPspClangPath Condition="'$(ZeroPspClangPath)' == ''">clang</ZeroPspClangPath>
+    <ZeroPspClangSubcommand Condition="'$(ZeroPspClangSubcommand)' == ''"></ZeroPspClangSubcommand>
     <ZeroPspLldPath Condition="'$(ZeroPspLldPath)' == ''">ld.lld</ZeroPspLldPath>
-    <ZeroPspClangFlags>-target mipsel-unknown-none -mabi=32 -mcpu=mips32r2 -msingle-float -fno-pic -mno-abicalls -G0</ZeroPspClangFlags>
+    <ZeroPspTargetTriple Condition="'$(ZeroPspTargetTriple)' == ''">mipsel-unknown-none</ZeroPspTargetTriple>
+    <ZeroPspClangAsmFlags Condition="'$(ZeroPspClangAsmFlags)' == ''">-target $(ZeroPspTargetTriple) -mabi=32 -mcpu=mips32r2 -msingle-float -fno-pic -mno-abicalls</ZeroPspClangAsmFlags>
+    <ZeroPspClangFlags Condition="'$(ZeroPspClangFlags)' == ''">$(ZeroPspClangAsmFlags) -G0</ZeroPspClangFlags>
     <ZeroPspCompilerRtPath Condition="'$(ZeroPspCompilerRtPath)' == ''"></ZeroPspCompilerRtPath>
     <ZeroPspPpssppPath Condition="'$(ZeroPspPpssppPath)' == ''">PPSSPPHeadless</ZeroPspPpssppPath>
     <ZeroPspPpssppArgs Condition="'$(ZeroPspPpssppArgs)' == ''"></ZeroPspPpssppArgs>
