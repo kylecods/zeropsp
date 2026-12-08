@@ -43,3 +43,22 @@ _start:
 5:
     b 5b
     nop
+
+    .section .text.zeropsp_rt,"ax",@progbits
+    .p2align 2
+    .weak RhpPInvoke
+    .weak RhpPInvokeReturn
+    .weak RhpReversePInvoke
+    .weak RhpReversePInvokeReturn
+RhpPInvoke:
+RhpPInvokeReturn:
+RhpReversePInvoke:
+RhpReversePInvokeReturn:
+    jr $ra
+    nop
+
+    .section .bss.zeropsp_rt,"aw",@nobits
+    .p2align 2
+    .weak RhpExceptionThrown
+RhpExceptionThrown:
+    .word 0

@@ -28,6 +28,69 @@ namespace ZeroPsp.Gu.Tests
         }
 
         [Fact]
+        public void GuContext_EnableAndDisable_EmitHardwareRenderStateRegisterWords()
+        {
+            uint[] managedList = new uint[64];
+
+            using (GuContext gu = new GuContext())
+            {
+                gu.Start(GuContextType.Send, managedList);
+
+                GuState[] states =
+                [
+                    GuState.Lighting,
+                    GuState.ClipPlanes,
+                    GuState.CullFace,
+                    GuState.Texture2D,
+                    GuState.Fog,
+                    GuState.Dither,
+                    GuState.Blend,
+                    GuState.AlphaTest,
+                    GuState.DepthTest,
+                    GuState.StencilTest,
+                    GuState.LineSmooth,
+                    GuState.PatchCull,
+                    GuState.ColorTest,
+                    GuState.ColorLogicOp
+                ];
+
+                foreach (GuState state in states)
+                {
+                    gu.Enable(state);
+                    gu.Disable(state);
+                }
+
+                int count = gu.EndList();
+
+                // Raw GE register numbers: LTE 0x17, CPE 0x1C, BCE 0x1D, TME 0x1E, FGE 0x1F, DTE 0x20, ABE 0x21,
+                // ATE 0x22, ZTE 0x23, STE 0x24, AAE 0x25, PCE 0x26, CTE 0x27, LOE 0x28 (0x18-0x1B are the per-light enables).
+                uint[] expectedWords =
+                [
+                    0x17000001u, 0x17000000u,
+                    0x1C000001u, 0x1C000000u,
+                    0x1D000001u, 0x1D000000u,
+                    0x1E000001u, 0x1E000000u,
+                    0x1F000001u, 0x1F000000u,
+                    0x20000001u, 0x20000000u,
+                    0x21000001u, 0x21000000u,
+                    0x22000001u, 0x22000000u,
+                    0x23000001u, 0x23000000u,
+                    0x24000001u, 0x24000000u,
+                    0x25000001u, 0x25000000u,
+                    0x26000001u, 0x26000000u,
+                    0x27000001u, 0x27000000u,
+                    0x28000001u, 0x28000000u,
+                    0x0F000000u,
+                    0x0C000000u,
+                    0x00000000u
+                ];
+
+                count.Should().Be(31);
+                gu.WrittenWords.ToArray().Should().Equal(expectedWords);
+            }
+        }
+
+        [Fact]
         public void GuContext_ClearNoneAndTexImageAlignment_BehaveAsSpecified()
         {
             const int capacity = 32;
@@ -89,7 +152,7 @@ namespace ZeroPsp.Gu.Tests
                 int count = gu.EndList();
                 gu.IsActive.Should().BeFalse();
 
-                uint* expectedClearVerticesAddr = list + 28 + 2;
+                uint* expectedClearVerticesAddr = list + 30 + 2;
                 nuint expectedClearResume = (nuint)(expectedClearVerticesAddr + 6);
                 nuint vAddr = (nuint)expectedClearVerticesAddr;
 
@@ -98,6 +161,8 @@ namespace ZeroPsp.Gu.Tests
                     GePacket.Pack(GeCommand.FrameBufPsm, 3u),
                     GePacket.Pack(GeCommand.FrameBufPtr, 0x00000000u),
                     GePacket.Pack(GeCommand.FrameBufWidth, 512u),
+                    GePacket.Pack(GeCommand.Region1, 0u),
+                    GePacket.Pack(GeCommand.Region2, (271u << 10) | 479u),
                     GePacket.Pack(GeCommand.ZBufPtr, 0x00110000u),
                     GePacket.Pack(GeCommand.ZBufWidth, 512u),
                     GePacket.Pack(GeCommand.OffsetX, 1808u << 4),
@@ -141,12 +206,63 @@ namespace ZeroPsp.Gu.Tests
                     GePacket.Pack(GeCommand.Nop, 0u)
                 ];
 
-                count.Should().Be(44);
+                count.Should().Be(46);
                 new ReadOnlySpan<uint>(list, count).ToArray().Should().Equal(expectedWords);
             }
             finally
             {
                 NativeMemory.AlignedFree(list);
+            }
+        }
+
+        [Fact]
+        public void GuContext_DepthRangeDepthFuncFrontFaceShadeModelAndTexTransform_EmitExactPacketsAndValidateBounds()
+        {
+            uint[] managedList = new uint[64];
+
+            using (GuContext gu = new GuContext())
+            {
+                gu.Start(GuContextType.Send, managedList);
+
+                Action badNear = () => gu.DepthRange(-1, 65535);
+                badNear.Should().Throw<ArgumentOutOfRangeException>()
+                    .WithMessage($"Depth range near value must be between 0 and 65535. (Parameter 'near'){Environment.NewLine}Actual value was -1.");
+
+                Action badFar = () => gu.DepthRange(0, 65536);
+                badFar.Should().Throw<ArgumentOutOfRangeException>()
+                    .WithMessage($"Depth range far value must be between 0 and 65535. (Parameter 'far'){Environment.NewLine}Actual value was 65536.");
+
+                gu.DepthRange(0, 65535);
+                gu.DepthFunc(GuTestFunc.LessOrEqual);
+                gu.FrontFace(GuFrontFace.CounterClockwise);
+                gu.FrontFace(GuFrontFace.Clockwise);
+                gu.ShadeModel(GuShadeModel.Smooth);
+                gu.TexScale(1.0f, 2.0f);
+                gu.TexOffset(0.25f, 0.5f);
+
+                int words = gu.EndList();
+                words.Should().Be(15);
+
+                uint[] expected =
+                [
+                    GePacket.PackFloat(GeCommand.ViewportZScale, 32767.5f),
+                    GePacket.PackFloat(GeCommand.ViewportZCenter, 32767.5f),
+                    GePacket.Pack(GeCommand.MinZ, 0u),
+                    GePacket.Pack(GeCommand.MaxZ, 65535u),
+                    GePacket.Pack(GeCommand.DepthFunc, 5u),
+                    GePacket.Pack(GeCommand.FrontFace, 0u),
+                    GePacket.Pack(GeCommand.FrontFace, 1u),
+                    GePacket.Pack(GeCommand.ShadeModel, 1u),
+                    GePacket.PackFloat(GeCommand.TexScaleU, 1.0f),
+                    GePacket.PackFloat(GeCommand.TexScaleV, 2.0f),
+                    GePacket.PackFloat(GeCommand.TexOffsetU, 0.25f),
+                    GePacket.PackFloat(GeCommand.TexOffsetV, 0.5f),
+                    GePacket.Pack(GeCommand.Finish, 0u),
+                    GePacket.Pack(GeCommand.End, 0u),
+                    GePacket.Pack(GeCommand.Nop, 0u)
+                ];
+
+                gu.WrittenWords.ToArray().Should().Equal(expected);
             }
         }
 
@@ -281,6 +397,8 @@ namespace ZeroPsp.Gu.Tests
 
                 uint[] expected =
                 [
+                    GePacket.Pack(GeCommand.Region1, 0u),
+                    GePacket.Pack(GeCommand.Region2, (271u << 10) | 479u),
                     GePacket.Pack(GeCommand.Scissor1, (20u << 10) | 10u),
                     GePacket.Pack(GeCommand.Scissor2, (200u << 10) | 100u),
                     GePacket.Pack(GeCommand.Scissor1, 0u),
@@ -503,6 +621,8 @@ namespace ZeroPsp.Gu.Tests
                     GePacket.Pack(GeCommand.FrameBufPsm, 3u),
                     GePacket.Pack(GeCommand.FrameBufPtr, 0x00000000u),
                     GePacket.Pack(GeCommand.FrameBufWidth, 512u),
+                    GePacket.Pack(GeCommand.Region1, 0u),
+                    GePacket.Pack(GeCommand.Region2, (271u << 10) | 479u),
                     GePacket.Pack(GeCommand.FrameBufPtr, 0x00088000u),
                     GePacket.Pack(GeCommand.FrameBufWidth, 512u),
                     GePacket.Pack(GeCommand.FrameBufPtr, 0x00000000u),

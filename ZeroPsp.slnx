@@ -5,6 +5,7 @@
   <Folder Name="/src/">
     <Project Path="src/ZeroPsp.Build/ZeroPsp.Sdk.csproj" />
     <Project Path="src/ZeroPsp.Core/ZeroPsp.Core.csproj" />
+    <Project Path="src/ZeroPsp.CoreLib/ZeroPsp.CoreLib.csproj" />
     <Project Path="src/ZeroPsp.Generators/ZeroPsp.Generators.csproj" />
     <Project Path="src/ZeroPsp.Gu/ZeroPsp.Gu.csproj" />
     <Project Path="src/ZeroPsp.Gum/ZeroPsp.Gum.csproj" />

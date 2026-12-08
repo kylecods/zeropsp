@@ -99,7 +99,9 @@ namespace ZeroPsp.Tools.Tests
                 "  prxgen <input.elf> <output.prx>" + Environment.NewLine +
                 "  mksfo <title> <output.sfo> [options]" + Environment.NewLine +
                 "  pack-pbp <output.pbp> <param.sfo> <icon0|NULL> <icon1|NULL> <pic0|NULL> <pic1|NULL> <snd0|NULL> <data.psp> <data.psar|NULL>" + Environment.NewLine +
-                "  extract-asm <generated-dir> <output-dir>" + Environment.NewLine;
+                "  extract-asm <generated-dir> <output-dir>" + Environment.NewLine +
+                "  prepare-ir <ir-dir> <cells-output.s>" + Environment.NewLine +
+                "  wasm-to-asm <input.bc> <output.s>" + Environment.NewLine;
             stderr.ToString().Should().Be(expectedUsage);
 
             stderr.GetStringBuilder().Clear();

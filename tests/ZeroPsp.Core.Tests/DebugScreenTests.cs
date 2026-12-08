@@ -27,6 +27,7 @@ namespace ZeroPsp.Core.Tests
             screen.Clear();
             screen.CursorX.Should().Be(0);
             screen.CursorY.Should().Be(0);
+            screen.HasDrawnCells.Should().BeFalse();
 
             for (int y = 0; y < height; y++)
             {
@@ -35,6 +36,41 @@ namespace ZeroPsp.Core.Tests
                     pixels[(y * stride) + x].Should().Be(0xFF102030u);
                 }
             }
+        }
+
+        [Fact]
+        public void CellTracking_RecordsScrollsAndClearsIndependentlyOfPixelWrites()
+        {
+            uint[] pixels = new uint[16 * 16];
+            DebugScreen screen = new(pixels, width: 16, height: 16, stride: 16);
+            screen.SetPixelWritesEnabled(false);
+            screen.SetTextColor(0xFF112233u);
+            screen.SetBackgroundColor(0x80445566u);
+
+            screen.HasDrawnCells.Should().BeFalse();
+            screen.Write("A\nC");
+            screen.HasDrawnCells.Should().BeTrue();
+            pixels[0].Should().Be(0u);
+
+            screen.TryGetCell(0, 0, out char c00, out uint fg00, out uint bg00).Should().BeTrue();
+            c00.Should().Be('A');
+            fg00.Should().Be(0xFF112233u);
+            bg00.Should().Be(0x80445566u);
+
+            screen.TryGetCell(0, 1, out char c01, out _, out _).Should().BeTrue();
+            c01.Should().Be('C');
+
+            screen.Write("DE");
+            screen.TryGetCell(0, 0, out char scrolled00, out _, out _).Should().BeTrue();
+            scrolled00.Should().Be('C');
+            screen.TryGetCell(1, 0, out char scrolled10, out _, out _).Should().BeTrue();
+            scrolled10.Should().Be('D');
+            screen.TryGetCell(0, 1, out char scrolled01, out _, out _).Should().BeTrue();
+            scrolled01.Should().Be('E');
+
+            screen.Clear();
+            screen.HasDrawnCells.Should().BeFalse();
+            screen.TryGetCell(0, 0, out _, out _, out _).Should().BeFalse();
         }
 
         [Fact]

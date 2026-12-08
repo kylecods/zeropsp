@@ -59,11 +59,13 @@ namespace ZeroPsp.Tools
                     "mksfo" => RunMkSfo(commandArgs, stdout, stderr),
                     "pack-pbp" => RunPackPbp(commandArgs, stdout, stderr),
                     "extract-asm" => RunExtractAsm(commandArgs, stdout, stderr),
+                    "prepare-ir" => RunPrepareIr(commandArgs, stdout, stderr),
+                    "wasm-to-asm" => RunWasmToAsm(commandArgs, stdout, stderr),
                     "--help" or "-h" or "help" => RunHelp(stdout),
                     _ => UnknownCommand(command, stderr)
                 };
             }
-            catch (Exception ex) when (ex is ArgumentException or InvalidDataException or InvalidOperationException or IOException)
+            catch (Exception ex) when (ex is ArgumentException or InvalidDataException or InvalidOperationException or IOException or UnauthorizedAccessException)
             {
                 stderr.WriteLine($"Error: {ex.Message}");
 
@@ -250,6 +252,21 @@ namespace ZeroPsp.Tools
             return 0;
         }
 
+        private static int RunPrepareIr(string[] args, TextWriter stdout, TextWriter stderr)
+        {
+            if (args.Length != 2)
+            {
+                stderr.WriteLine("Usage: ZeroPsp.Tools prepare-ir <ir-dir> <cells-output.s>");
+
+                return 1;
+            }
+
+            int cellCount = LlvmIrPreparer.PrepareDirectory(args[0], args[1]);
+            stdout.WriteLine($"Prepared LLVM IR in '{args[0]}' and emitted {cellCount} P/Invoke cell(s) to '{args[1]}'.");
+
+            return 0;
+        }
+
         private static int RunPrxGen(string[] args, TextWriter stdout, TextWriter stderr)
         {
             if (args.Length != 2)
@@ -275,6 +292,31 @@ namespace ZeroPsp.Tools
             return 0;
         }
 
+        private static int RunWasmToAsm(string[] args, TextWriter stdout, TextWriter stderr)
+        {
+            if (args.Length != 2)
+            {
+                stderr.WriteLine("Usage: ZeroPsp.Tools wasm-to-asm <input.bc> <output.s>");
+
+                return 1;
+            }
+
+            string inputWasm = args[0];
+            string outputAsm = args[1];
+
+            if (!File.Exists(inputWasm))
+            {
+                stderr.WriteLine($"Error: Input WebAssembly object file '{inputWasm}' was not found.");
+
+                return 2;
+            }
+
+            WasmObjectToAsm.ConvertFile(inputWasm, outputAsm);
+            stdout.WriteLine($"Converted WASM data object '{inputWasm}' to MIPS32 assembly '{outputAsm}'.");
+
+            return 0;
+        }
+
         private static int UnknownCommand(string command, TextWriter stderr)
         {
             stderr.WriteLine($"Error: Unknown command '{command}'.");
@@ -291,6 +333,8 @@ namespace ZeroPsp.Tools
             writer.WriteLine("  mksfo <title> <output.sfo> [options]");
             writer.WriteLine("  pack-pbp <output.pbp> <param.sfo> <icon0|NULL> <icon1|NULL> <pic0|NULL> <pic1|NULL> <snd0|NULL> <data.psp> <data.psar|NULL>");
             writer.WriteLine("  extract-asm <generated-dir> <output-dir>");
+            writer.WriteLine("  prepare-ir <ir-dir> <cells-output.s>");
+            writer.WriteLine("  wasm-to-asm <input.bc> <output.s>");
         }
 
         #endregion

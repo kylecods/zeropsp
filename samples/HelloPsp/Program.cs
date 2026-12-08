@@ -67,7 +67,177 @@ namespace HelloPsp
     }
 
     /// <summary>
-    /// Safe PlayStation Portable sample application demonstrating <see cref="PspApp"/>, <see cref="DebugScreen"/>, <see cref="GamePad"/>, <see cref="GuContext"/>, and <see cref="GumMatrixStack"/>.
+    /// Zero-allocation 44.1 kHz stereo arpeggio synthesizer feeding <see cref="PspAudioStream"/>.
+    /// </summary>
+    /// <remarks>
+    /// Precomputes a 256-entry sine wavetable at construction time and synthesizes warm harmonic stereo notes using pure integer phase math for sub-millisecond PSP CPU usage.
+    /// </remarks>
+    public sealed class HelloSynthSource : PspAudioSource
+    {
+        #region Fields
+
+        private const int SamplesPerNote = 11025;
+        private const int TableMask = 255;
+        private const int TableSize = 256;
+
+        private uint _bassPhase;
+        private uint _leadPhase;
+        private int _noteIndex;
+        private int _noteSample;
+        private readonly short[] _sineTable;
+
+        #endregion
+
+        #region Constructors
+
+        /// <summary>
+        /// Initializes a <see cref="HelloSynthSource"/> and precomputes its 256-entry sine wavetable.
+        /// </summary>
+        /// <remarks>
+        /// Allocates the wavetable once upfront so <see cref="FillSamples"/> performs zero allocations and zero floating-point math.
+        /// </remarks>
+        public HelloSynthSource()
+        {
+            _sineTable = new short[TableSize];
+            const float step = (MathF.PI * 2.0f) / TableSize;
+
+            for (int i = 0; i < TableSize; i++)
+            {
+                (float s, _) = MathF.SinCos(i * step);
+                _sineTable[i] = (short)(s * 32767.0f);
+            }
+        }
+
+        #endregion
+
+        #region Public Methods
+
+        /// <summary>
+        /// Generates 16-bit interleaved stereo PCM audio frames at 44,100 Hz.
+        /// </summary>
+        /// <param name="pcmBuffer">Target PCM buffer.</param>
+        /// <param name="sampleCount">Number of sample frames to generate.</param>
+        /// <param name="format">Output audio channel format.</param>
+        /// <remarks>
+        /// Executes with zero heap allocations and integer-only synthesis on the dedicated PSP audio thread.
+        /// </remarks>
+        public override void FillSamples(Span<short> pcmBuffer, int sampleCount, PspAudioFormat format)
+        {
+            bool stereo = format == PspAudioFormat.Stereo;
+            short[] table = _sineTable;
+
+            for (int i = 0; i < sampleCount; i++)
+            {
+                uint leadInc = GetPhaseIncrement(_noteIndex);
+                uint bassInc = GetPhaseIncrement(_noteIndex & ~3) >> 1;
+
+                int env;
+
+                if (_noteSample < 441)
+                {
+                    env = (_noteSample * 256) / 441;
+                }
+                else
+                {
+                    int decay = ((_noteSample - 441) * 216) / (SamplesPerNote - 441);
+                    env = 256 - decay;
+                }
+
+                int leadIdx = (int)(_leadPhase >> 24) & TableMask;
+                int harmIdx = (int)(_leadPhase >> 23) & TableMask;
+                int bassIdx = (int)(_bassPhase >> 24) & TableMask;
+
+                int leadWave = ((table[leadIdx] * 3) + table[harmIdx]) >> 2;
+                int lead = (leadWave * env) >> 10;
+                int bass = table[bassIdx] >> 3;
+
+                int left;
+                int right;
+
+                if ((_noteIndex & 1) == 0)
+                {
+                    left = ((lead * 5) >> 2) + bass;
+                    right = ((lead * 3) >> 2) + bass;
+                }
+                else
+                {
+                    left = ((lead * 3) >> 2) + bass;
+                    right = ((lead * 5) >> 2) + bass;
+                }
+
+                short clampedL = ClampSample(left);
+                short clampedR = ClampSample(right);
+
+                if (stereo)
+                {
+                    int idx = i * 2;
+                    pcmBuffer[idx] = clampedL;
+                    pcmBuffer[idx + 1] = clampedR;
+                }
+                else
+                {
+                    pcmBuffer[i] = ClampSample((left + right) >> 1);
+                }
+
+                _leadPhase += leadInc;
+                _bassPhase += bassInc;
+                _noteSample++;
+
+                if (_noteSample >= SamplesPerNote)
+                {
+                    _noteSample = 0;
+                    _noteIndex = (_noteIndex + 1) & 15;
+                }
+            }
+        }
+
+        #endregion
+
+        #region Private Methods
+
+        private static short ClampSample(int value)
+        {
+            if (value > short.MaxValue)
+            {
+                return short.MaxValue;
+            }
+
+            if (value < short.MinValue)
+            {
+                return short.MinValue;
+            }
+
+            return (short)value;
+        }
+
+        private static uint GetPhaseIncrement(int index)
+        {
+            return index switch
+            {
+                0 => 25479923u,  // C4  261.63 Hz
+                1 => 32102482u,  // E4  329.63 Hz
+                2 => 38176653u,  // G4  392.00 Hz
+                3 => 48099450u,  // B4  493.88 Hz
+                4 => 21425992u,  // A3  220.00 Hz
+                5 => 25479923u,  // C4  261.63 Hz
+                6 => 32102482u,  // E4  329.63 Hz
+                7 => 38176653u,  // G4  392.00 Hz
+                8 => 17005232u,  // F3  174.61 Hz
+                9 => 21425992u,  // A3  220.00 Hz
+                10 => 25479923u, // C4  261.63 Hz
+                11 => 32102482u, // E4  329.63 Hz
+                12 => 19088326u, // G3  196.00 Hz
+                13 => 24049725u, // B3  246.94 Hz
+                14 => 28599907u, // D4  293.66 Hz
+                _ => 38176653u   // G4  392.00 Hz
+            };
+        }
+
+        #endregion
+    }
+
+    /// <summary>
+    /// Safe PlayStation Portable sample application demonstrating <see cref="PspApp"/>, <see cref="DebugScreen"/>, <see cref="GamePad"/>, <see cref="GuContext"/>, <see cref="GumMatrixStack"/>, and <see cref="PspAudioStream"/>.
     /// </summary>
     /// <remarks>
     /// Compiled with <c>AllowUnsafeBlocks=false</c>; <c>ZeroPsp.Generators</c> emits the managed and native entry points automatically via <see cref="PspEntryPointAttribute"/>.
@@ -77,6 +247,10 @@ namespace HelloPsp
     {
         #region Fields
 
+        private const int DefaultAudioVolume = 0x5800;
+
+        private bool _audioMuted;
+        private PspAudioStream? _audioStream;
         private readonly GumMatrixStack _model = new();
         private readonly GumMatrixStack _projection = new();
         private readonly GumMatrixStack _view = new();
@@ -107,11 +281,11 @@ namespace HelloPsp
         #region Protected Methods
 
         /// <summary>
-        /// Renders a rotating triangle through PSP GE and overlays frame telemetry on the debug screen.
+        /// Renders a rotating triangle through PSP GE and overlays frame and audio telemetry on the debug screen.
         /// </summary>
         /// <param name="frame">Frame timing snapshot for the active iteration.</param>
         /// <remarks>
-        /// Exits cleanly when the user presses Start.
+        /// Press Cross to toggle audio mute; press Start to exit cleanly.
         /// </remarks>
         protected override void OnFrame(PspFrameContext frame)
         {
@@ -120,6 +294,13 @@ namespace HelloPsp
                 RequestExit();
 
                 return;
+            }
+
+            if (GamePad.WasPressed(PspCtrlButtons.Cross) && _audioStream is not null)
+            {
+                _audioMuted = !_audioMuted;
+                int volume = _audioMuted ? 0 : DefaultAudioVolume;
+                _audioStream.SetVolume(volume, volume);
             }
 
             Gu.ClearColor(0xFF331100u);
@@ -148,11 +329,12 @@ namespace HelloPsp
             Screen.SetCursor(0, 0);
             Screen.WriteLine("HelloPsp - Zero C# PSP SDK (100% Safe C#)");
             Screen.WriteLine($"Frame: {frame.FrameIndex}  Time: {frame.TotalSeconds:F2}s");
+            Screen.WriteLine(_audioMuted ? "Audio: Muted (Press X to unmute)      " : "Audio: 44.1kHz Stereo Synth (X: mute) ");
             Screen.WriteLine("Press START to exit.");
         }
 
         /// <summary>
-        /// Configures projection and camera matrices once before the render loop starts.
+        /// Configures projection and camera matrices, debug overlay styling, and background stereo synthesizer playback.
         /// </summary>
         /// <remarks>
         /// Runs after PSP display, controller, GU, and callback initialization completes.
@@ -161,8 +343,27 @@ namespace HelloPsp
         {
             _projection.LoadIdentity();
             _projection.Perspective(MathF.PI / 4.0f, 480.0f / 272.0f, 0.5f, 100.0f);
-
             _view.LoadIdentity();
+
+            Screen.SetBackgroundColor(0x90000000u);
+            Screen.SetTextColor(0xFFFFFFFFu);
+
+            HelloSynthSource synth = new();
+            _audioStream = new PspAudioStream(synth, sampleCount: 512, format: PspAudioFormat.Stereo);
+            _audioStream.SetVolume(DefaultAudioVolume, DefaultAudioVolume);
+            _audioStream.Start();
+        }
+
+        /// <summary>
+        /// Stops the background audio stream and releases the reserved PSP hardware audio channel.
+        /// </summary>
+        /// <remarks>
+        /// Runs deterministically before arena and GU teardown.
+        /// </remarks>
+        protected override void OnUnload()
+        {
+            _audioStream?.Dispose();
+            _audioStream = null;
         }
 
         #endregion

@@ -25,6 +25,7 @@ namespace ZeroPsp.Generators
     {
         #region Fields
 
+        private const int MaxPspArgSlots = 8;
         private const string PspAppMetadataName = "ZeroPsp.Core.PspApp";
         private const string PspEntryPointMetadataName = "ZeroPsp.Sys.PspEntryPointAttribute";
         private const string PspImportMetadataName = "ZeroPsp.Sys.PspImportAttribute";
@@ -94,7 +95,7 @@ namespace ZeroPsp.Generators
 
         private static void AppendMethodImplementation(StringBuilder builder, ImportMethodModel method, string indent)
         {
-            string accessibility = FormatAccessibility(method.Accessibility);
+            string accessibility = method.HasExplicitAccessibility ? FormatAccessibility(method.Accessibility) + " " : string.Empty;
             string unsafeModifier = method.IsUnsafe ? "unsafe " : string.Empty;
             string externName = "__PspExtern_" + method.MethodName;
 
@@ -111,20 +112,20 @@ namespace ZeroPsp.Generators
             builder.Append(' ');
             builder.Append(externName);
             builder.Append('(');
-            AppendParameterList(builder, method.Parameters, includeTypes: true);
+            AppendParameterList(builder, method.Parameters, includeTypes: true, includeThisModifier: false);
             builder.AppendLine(");");
             builder.AppendLine();
 
             builder.Append(indent);
             builder.Append(accessibility);
-            builder.Append(" static ");
+            builder.Append("static ");
             builder.Append(unsafeModifier);
             builder.Append("partial ");
             builder.Append(method.ReturnType);
             builder.Append(' ');
             builder.Append(method.MethodName);
             builder.Append('(');
-            AppendParameterList(builder, method.Parameters, includeTypes: true);
+            AppendParameterList(builder, method.Parameters, includeTypes: true, includeThisModifier: true);
             builder.AppendLine(")");
 
             builder.Append(indent);
@@ -140,14 +141,18 @@ namespace ZeroPsp.Generators
 
             builder.Append(externName);
             builder.Append('(');
-            AppendParameterList(builder, method.Parameters, includeTypes: false);
+            AppendParameterList(builder, method.Parameters, includeTypes: false, includeThisModifier: false);
             builder.AppendLine(");");
 
             builder.Append(indent);
             builder.AppendLine("}");
         }
 
-        private static void AppendParameterList(StringBuilder builder, ImmutableArray<ImportParameterModel> parameters, bool includeTypes)
+        private static void AppendParameterList(
+            StringBuilder builder,
+            ImmutableArray<ImportParameterModel> parameters,
+            bool includeTypes,
+            bool includeThisModifier)
         {
             for (int i = 0; i < parameters.Length; i++)
             {
@@ -169,6 +174,11 @@ namespace ZeroPsp.Generators
                         RefKind.RefReadOnlyParameter => "ref readonly ",
                         _ => string.Empty
                     };
+
+                    if (includeThisModifier && parameter.IsThis)
+                    {
+                        builder.Append("this ");
+                    }
 
                     builder.Append(declPrefix);
                     builder.Append(parameter.TypeName);
@@ -324,32 +334,80 @@ namespace ZeroPsp.Generators
                     string nidLabel = "__nid_" + libSymbol + "_" + funcSymbol;
                     string stubLabel = "__stub_" + libSymbol + "_" + funcSymbol;
 
-                    sb.Append('\n');
-                    sb.Append("    .section .sceStub.text.").Append(libSymbol).Append('.').Append(funcSymbol).Append(",\"ax\",@progbits\n");
-                    sb.Append("    .p2align 2\n");
-                    sb.Append("    .globl ").Append(stub.EntryPoint).Append('\n');
-                    sb.Append("    .type ").Append(stub.EntryPoint).Append(", @function\n");
-                    sb.Append("    .reloc ., R_MIPS_NONE, ").Append(stubLabel).Append('\n');
-                    sb.Append(stub.EntryPoint).Append(":\n");
-                    sb.Append("    jr $ra\n");
-                    sb.Append("    nop\n");
-                    sb.Append('\n');
-                    sb.Append("    .section .rodata.sceNid.").Append(libSymbol).Append('.').Append(funcSymbol).Append(",\"a\",@progbits\n");
-                    sb.Append("    .p2align 2\n");
-                    sb.Append(nidLabel).Append(":\n");
-                    sb.Append("    .word 0x").Append(stub.Nid.ToString("X8")).Append('\n');
-                    sb.Append('\n');
-                    sb.Append("    .section .lib.stub.").Append(libSymbol).Append('.').Append(funcSymbol).Append(",\"a\",@progbits\n");
-                    sb.Append("    .p2align 2\n");
-                    sb.Append(stubLabel).Append(":\n");
-                    sb.Append("    .word ").Append(libNameLabel).Append('\n');
-                    sb.Append("    .hword 0x").Append(stub.Version.ToString("X4")).Append('\n');
-                    sb.Append("    .hword 0x").Append(stub.Flags.ToString("X4")).Append('\n');
-                    sb.Append("    .byte 5\n");
-                    sb.Append("    .byte 0\n");
-                    sb.Append("    .hword 1\n");
-                    sb.Append("    .word ").Append(nidLabel).Append('\n');
-                    sb.Append("    .word ").Append(stub.EntryPoint).Append('\n');
+                    if (stub.O32ArgSlots > 4)
+                    {
+                        string rawStubSymbol = "__psp_stub_" + funcSymbol;
+                        int extraSlots = Math.Min(stub.O32ArgSlots, MaxPspArgSlots) - 4;
+
+                        sb.Append('\n');
+                        sb.Append("    .section .sceStub.text.").Append(libSymbol).Append('.').Append(funcSymbol).Append(",\"ax\",@progbits\n");
+                        sb.Append("    .p2align 2\n");
+                        sb.Append("    .type ").Append(rawStubSymbol).Append(", @function\n");
+                        sb.Append("    .reloc ., R_MIPS_NONE, ").Append(stubLabel).Append('\n');
+                        sb.Append(rawStubSymbol).Append(":\n");
+                        sb.Append("    jr $ra\n");
+                        sb.Append("    nop\n");
+                        sb.Append('\n');
+                        sb.Append("    .section .text.pspTrampoline.").Append(libSymbol).Append('.').Append(funcSymbol).Append(",\"ax\",@progbits\n");
+                        sb.Append("    .p2align 2\n");
+                        sb.Append("    .globl ").Append(stub.EntryPoint).Append('\n');
+                        sb.Append("    .type ").Append(stub.EntryPoint).Append(", @function\n");
+                        sb.Append(stub.EntryPoint).Append(":\n");
+
+                        for (int s = 0; s < extraSlots; s++)
+                        {
+                            sb.Append("    lw $t").Append(s).Append(", ").Append(16 + (s * 4)).Append("($sp)\n");
+                        }
+
+                        sb.Append("    j ").Append(rawStubSymbol).Append('\n');
+                        sb.Append("    nop\n");
+                        sb.Append('\n');
+                        sb.Append("    .section .rodata.sceNid.").Append(libSymbol).Append('.').Append(funcSymbol).Append(",\"a\",@progbits\n");
+                        sb.Append("    .p2align 2\n");
+                        sb.Append(nidLabel).Append(":\n");
+                        sb.Append("    .word 0x").Append(stub.Nid.ToString("X8")).Append('\n');
+                        sb.Append('\n');
+                        sb.Append("    .section .lib.stub.").Append(libSymbol).Append('.').Append(funcSymbol).Append(",\"a\",@progbits\n");
+                        sb.Append("    .p2align 2\n");
+                        sb.Append(stubLabel).Append(":\n");
+                        sb.Append("    .word ").Append(libNameLabel).Append('\n');
+                        sb.Append("    .hword 0x").Append(stub.Version.ToString("X4")).Append('\n');
+                        sb.Append("    .hword 0x").Append(stub.Flags.ToString("X4")).Append('\n');
+                        sb.Append("    .byte 5\n");
+                        sb.Append("    .byte 0\n");
+                        sb.Append("    .hword 1\n");
+                        sb.Append("    .word ").Append(nidLabel).Append('\n');
+                        sb.Append("    .word ").Append(rawStubSymbol).Append('\n');
+                    }
+                    else
+                    {
+                        sb.Append('\n');
+                        sb.Append("    .section .sceStub.text.").Append(libSymbol).Append('.').Append(funcSymbol).Append(",\"ax\",@progbits\n");
+                        sb.Append("    .p2align 2\n");
+                        sb.Append("    .globl ").Append(stub.EntryPoint).Append('\n');
+                        sb.Append("    .type ").Append(stub.EntryPoint).Append(", @function\n");
+                        sb.Append("    .reloc ., R_MIPS_NONE, ").Append(stubLabel).Append('\n');
+                        sb.Append(stub.EntryPoint).Append(":\n");
+                        sb.Append("    jr $ra\n");
+                        sb.Append("    nop\n");
+                        sb.Append('\n');
+                        sb.Append("    .section .rodata.sceNid.").Append(libSymbol).Append('.').Append(funcSymbol).Append(",\"a\",@progbits\n");
+                        sb.Append("    .p2align 2\n");
+                        sb.Append(nidLabel).Append(":\n");
+                        sb.Append("    .word 0x").Append(stub.Nid.ToString("X8")).Append('\n');
+                        sb.Append('\n');
+                        sb.Append("    .section .lib.stub.").Append(libSymbol).Append('.').Append(funcSymbol).Append(",\"a\",@progbits\n");
+                        sb.Append("    .p2align 2\n");
+                        sb.Append(stubLabel).Append(":\n");
+                        sb.Append("    .word ").Append(libNameLabel).Append('\n');
+                        sb.Append("    .hword 0x").Append(stub.Version.ToString("X4")).Append('\n');
+                        sb.Append("    .hword 0x").Append(stub.Flags.ToString("X4")).Append('\n');
+                        sb.Append("    .byte 5\n");
+                        sb.Append("    .byte 0\n");
+                        sb.Append("    .hword 1\n");
+                        sb.Append("    .word ").Append(nidLabel).Append('\n');
+                        sb.Append("    .word ").Append(stub.EntryPoint).Append('\n');
+                    }
                 }
             }
 
@@ -426,11 +484,11 @@ namespace ZeroPsp.Generators
                                 continue;
                             }
 
-                            ReadImportAttributeArgs(importAttr, methodSymbol.Name, out uint nid, out string entryPoint);
+                            bool hasNid = ReadImportAttributeArgs(importAttr, methodSymbol.Name, out uint nid, out string entryPoint);
 
-                            if (IsValidAssemblySymbol(entryPoint))
+                            if (hasNid && IsValidAssemblySymbol(entryPoint))
                             {
-                                stubs.Add(new StubEntryModel(methodSymbol.Name, entryPoint, nid, flags, version, SourceLocationInfo.None));
+                                stubs.Add(new StubEntryModel(methodSymbol.Name, entryPoint, nid, flags, version, ComputeO32ArgSlots(methodSymbol), SourceLocationInfo.None));
                             }
                         }
 
@@ -467,6 +525,41 @@ namespace ZeroPsp.Generators
             {
                 CollectReferencedLibrariesFromNamespace(childNs, destination, cancellationToken);
             }
+        }
+
+        private static int ComputeO32ArgSlots(IMethodSymbol methodSymbol)
+        {
+            int slots = 0;
+
+            for (int i = 0; i < methodSymbol.Parameters.Length; i++)
+            {
+                IParameterSymbol parameter = methodSymbol.Parameters[i];
+                ITypeSymbol parameterType = parameter.Type;
+
+                if (parameterType is INamedTypeSymbol { EnumUnderlyingType: INamedTypeSymbol enumUnderlyingType })
+                {
+                    parameterType = enumUnderlyingType;
+                }
+
+                bool is64Bit = parameter.RefKind == RefKind.None &&
+                    parameterType.SpecialType is SpecialType.System_Int64 or SpecialType.System_UInt64 or SpecialType.System_Double;
+
+                if (is64Bit)
+                {
+                    if ((slots & 1) != 0)
+                    {
+                        slots++;
+                    }
+
+                    slots += 2;
+                }
+                else
+                {
+                    slots++;
+                }
+            }
+
+            return slots;
         }
 
         private static int CompareStubs(StubEntryModel left, StubEntryModel right)
@@ -653,7 +746,7 @@ namespace ZeroPsp.Generators
             }
 
             Dictionary<string, GroupedStubLibrary> groupedByLibrary = new(StringComparer.Ordinal);
-            HashSet<string> globalEntryPoints = new(StringComparer.Ordinal);
+            Dictionary<string, StubEntryModel> globalEntryPoints = new(StringComparer.Ordinal);
 
             for (int i = 0; i < allLibrariesForStubs.Count; i++)
             {
@@ -671,28 +764,55 @@ namespace ZeroPsp.Generators
                 {
                     StubEntryModel stub = stubs[j];
 
-                    if (!group.SeenNids.Add(stub.Nid))
+                    // Source libraries are processed before referenced ones, so an earlier binding from a
+                    // referenced assembly implies that this one comes from a referenced assembly as well.
+                    if (group.StubsByNid.TryGetValue(stub.Nid, out StubEntryModel? sameNid))
                     {
-                        context.ReportDiagnostic(Diagnostic.Create(
-                            DiagnosticDescriptors.DuplicateNid,
-                            stub.Location.ToLocation(),
-                            stub.Nid,
-                            library.LibraryName));
+                        if (stub.IsFromSource)
+                        {
+                            context.ReportDiagnostic(Diagnostic.Create(
+                                DiagnosticDescriptors.DuplicateNid,
+                                stub.Location.ToLocation(),
+                                stub.Nid,
+                                library.LibraryName));
 
-                        continue;
+                            continue;
+                        }
+
+                        if (string.Equals(sameNid.EntryPoint, stub.EntryPoint, StringComparison.Ordinal))
+                        {
+                            if (sameNid.O32ArgSlots != stub.O32ArgSlots)
+                            {
+                                context.ReportDiagnostic(Diagnostic.Create(
+                                    DiagnosticDescriptors.InvalidImportMethod,
+                                    sameNid.Location.ToLocation(),
+                                    sameNid.MethodName,
+                                    $"native entry point symbol '{stub.EntryPoint}' is also bound by a referenced assembly with a different argument layout"));
+                            }
+
+                            // The same function bound again by a referenced assembly shares the stub already emitted.
+                            continue;
+                        }
+                    }
+                    else
+                    {
+                        group.StubsByNid.Add(stub.Nid, stub);
                     }
 
-                    if (!globalEntryPoints.Add(stub.EntryPoint))
+                    if (globalEntryPoints.TryGetValue(stub.EntryPoint, out StubEntryModel? sameEntryPoint))
                     {
+                        StubEntryModel reported = stub.IsFromSource ? stub : sameEntryPoint;
+
                         context.ReportDiagnostic(Diagnostic.Create(
                             DiagnosticDescriptors.InvalidImportMethod,
-                            stub.Location.ToLocation(),
-                            stub.MethodName,
+                            reported.Location.ToLocation(),
+                            reported.MethodName,
                             $"duplicate native entry point symbol '{stub.EntryPoint}'"));
 
                         continue;
                     }
 
+                    globalEntryPoints.Add(stub.EntryPoint, stub);
                     group.Stubs.Add(stub);
                 }
             }
@@ -983,7 +1103,18 @@ namespace ZeroPsp.Generators
                     continue;
                 }
 
-                ReadImportAttributeArgs(importAttr, methodSymbol.Name, out uint nid, out string entryPoint);
+                bool hasNid = ReadImportAttributeArgs(importAttr, methodSymbol.Name, out uint nid, out string entryPoint);
+
+                if (!hasNid)
+                {
+                    diagnostics.Add(new DiagnosticRecord(
+                        DiagnosticDescriptors.InvalidImportMethod,
+                        methodLocation,
+                        methodSymbol.Name,
+                        "no NID was specified; pass it as the constructor argument or the Nid property"));
+
+                    continue;
+                }
 
                 if (!IsValidAssemblySymbol(entryPoint))
                 {
@@ -996,19 +1127,57 @@ namespace ZeroPsp.Generators
                     continue;
                 }
 
-                stubs.Add(new StubEntryModel(methodSymbol.Name, entryPoint, nid, flags, version, methodLocation));
+                string? floatParameterName = FindFloatParameterName(methodSymbol);
+
+                if (floatParameterName is not null)
+                {
+                    diagnostics.Add(new DiagnosticRecord(
+                        DiagnosticDescriptors.InvalidImportMethod,
+                        methodLocation,
+                        methodSymbol.Name,
+                        $"parameter '{floatParameterName}' is a float; PSP system calls take float arguments in FPU registers, which import stubs cannot marshal"));
+
+                    continue;
+                }
+
+                int argSlots = ComputeO32ArgSlots(methodSymbol);
+
+                if (argSlots > MaxPspArgSlots)
+                {
+                    diagnostics.Add(new DiagnosticRecord(
+                        DiagnosticDescriptors.InvalidImportMethod,
+                        methodLocation,
+                        methodSymbol.Name,
+                        $"signature needs {argSlots} argument register slots but PSP system calls accept at most {MaxPspArgSlots}"));
+
+                    continue;
+                }
+
+                stubs.Add(new StubEntryModel(methodSymbol.Name, entryPoint, nid, flags, version, argSlots, methodLocation));
 
                 if (methodSymbol.IsPartialDefinition)
                 {
                     bool methodHasUnsafeModifier = false;
+                    bool methodHasExplicitAccessibility = false;
 
                     for (int r = 0; r < methodSymbol.DeclaringSyntaxReferences.Length; r++)
                     {
-                        if (methodSymbol.DeclaringSyntaxReferences[r].GetSyntax(cancellationToken) is MethodDeclarationSyntax methodDecl &&
-                            methodDecl.Modifiers.Any(SyntaxKind.UnsafeKeyword))
+                        if (methodSymbol.DeclaringSyntaxReferences[r].GetSyntax(cancellationToken) is not MethodDeclarationSyntax methodDecl)
+                        {
+                            continue;
+                        }
+
+                        if (methodDecl.Modifiers.Any(SyntaxKind.UnsafeKeyword))
                         {
                             methodHasUnsafeModifier = true;
-                            break;
+                        }
+
+                        if (methodDecl.Modifiers.Any(SyntaxKind.PublicKeyword) ||
+                            methodDecl.Modifiers.Any(SyntaxKind.InternalKeyword) ||
+                            methodDecl.Modifiers.Any(SyntaxKind.ProtectedKeyword) ||
+                            methodDecl.Modifiers.Any(SyntaxKind.PrivateKeyword))
+                        {
+                            methodHasExplicitAccessibility = true;
                         }
                     }
 
@@ -1020,11 +1189,13 @@ namespace ZeroPsp.Generators
                         paramBuilder.Add(new ImportParameterModel(
                             param.Name,
                             param.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
-                            param.RefKind));
+                            param.RefKind,
+                            isThis: p == 0 && methodSymbol.IsExtensionMethod));
                     }
 
                     partialMethods.Add(new ImportMethodModel(
                         methodSymbol.DeclaredAccessibility,
+                        methodHasExplicitAccessibility,
                         methodHasUnsafeModifier,
                         methodSymbol.ReturnsVoid,
                         methodSymbol.ReturnType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
@@ -1187,6 +1358,21 @@ namespace ZeroPsp.Generators
             return null;
         }
 
+        private static string? FindFloatParameterName(IMethodSymbol methodSymbol)
+        {
+            for (int i = 0; i < methodSymbol.Parameters.Length; i++)
+            {
+                IParameterSymbol parameter = methodSymbol.Parameters[i];
+
+                if (parameter.RefKind == RefKind.None && parameter.Type.SpecialType == SpecialType.System_Single)
+                {
+                    return parameter.Name;
+                }
+            }
+
+            return null;
+        }
+
         private static string FormatAccessibility(Accessibility accessibility)
         {
             return accessibility switch
@@ -1211,8 +1397,7 @@ namespace ZeroPsp.Generators
             bool validFirst = (first >= 'a' && first <= 'z') ||
                 (first >= 'A' && first <= 'Z') ||
                 first == '_' ||
-                first == '.' ||
-                first == '$';
+                first == '.';
 
             if (!validFirst)
             {
@@ -1278,18 +1463,20 @@ namespace ZeroPsp.Generators
             return true;
         }
 
-        private static void ReadImportAttributeArgs(
+        private static bool ReadImportAttributeArgs(
             AttributeData importAttr,
             string defaultEntryPoint,
             out uint nid,
             out string entryPoint)
         {
+            bool hasNid = false;
             nid = 0u;
             entryPoint = defaultEntryPoint;
 
             if (importAttr.ConstructorArguments.Length > 0 && importAttr.ConstructorArguments[0].Value is uint ctorNid)
             {
                 nid = ctorNid;
+                hasNid = true;
             }
 
             foreach (KeyValuePair<string, TypedConstant> named in importAttr.NamedArguments)
@@ -1297,6 +1484,7 @@ namespace ZeroPsp.Generators
                 if (string.Equals(named.Key, "Nid", StringComparison.Ordinal) && named.Value.Value is uint namedNid)
                 {
                     nid = namedNid;
+                    hasNid = true;
                 }
                 else if (string.Equals(named.Key, "EntryPoint", StringComparison.Ordinal) &&
                     named.Value.Value is string ep &&
@@ -1305,6 +1493,8 @@ namespace ZeroPsp.Generators
                     entryPoint = ep;
                 }
             }
+
+            return hasNid;
         }
 
         private static void ReadLibraryAttributeArgs(
@@ -1634,8 +1824,8 @@ namespace ZeroPsp.Generators
         #region Fields
 
         private readonly string _libraryName;
-        private readonly HashSet<uint> _seenNids = new();
         private readonly List<StubEntryModel> _stubs = new();
+        private readonly Dictionary<uint, StubEntryModel> _stubsByNid = new();
 
         #endregion
 
@@ -1643,9 +1833,9 @@ namespace ZeroPsp.Generators
 
         public string LibraryName => _libraryName;
 
-        public HashSet<uint> SeenNids => _seenNids;
-
         public List<StubEntryModel> Stubs => _stubs;
+
+        public Dictionary<uint, StubEntryModel> StubsByNid => _stubsByNid;
 
         #endregion
 
@@ -1665,6 +1855,7 @@ namespace ZeroPsp.Generators
 
         private readonly Accessibility _accessibility;
         private readonly string _entryPoint;
+        private readonly bool _hasExplicitAccessibility;
         private readonly bool _isUnsafe;
         private readonly string _methodName;
         private readonly ImmutableArray<ImportParameterModel> _parameters;
@@ -1678,6 +1869,8 @@ namespace ZeroPsp.Generators
         public Accessibility Accessibility => _accessibility;
 
         public string EntryPoint => _entryPoint;
+
+        public bool HasExplicitAccessibility => _hasExplicitAccessibility;
 
         public bool IsUnsafe => _isUnsafe;
 
@@ -1695,6 +1888,7 @@ namespace ZeroPsp.Generators
 
         public ImportMethodModel(
             Accessibility accessibility,
+            bool hasExplicitAccessibility,
             bool isUnsafe,
             bool returnsVoid,
             string returnType,
@@ -1703,6 +1897,7 @@ namespace ZeroPsp.Generators
             ImmutableArray<ImportParameterModel> parameters)
         {
             _accessibility = accessibility;
+            _hasExplicitAccessibility = hasExplicitAccessibility;
             _isUnsafe = isUnsafe;
             _returnsVoid = returnsVoid;
             _returnType = returnType;
@@ -1728,6 +1923,7 @@ namespace ZeroPsp.Generators
             }
 
             return _accessibility == other._accessibility &&
+                _hasExplicitAccessibility == other._hasExplicitAccessibility &&
                 _isUnsafe == other._isUnsafe &&
                 _returnsVoid == other._returnsVoid &&
                 string.Equals(_returnType, other._returnType, StringComparison.Ordinal) &&
@@ -1746,6 +1942,7 @@ namespace ZeroPsp.Generators
             unchecked
             {
                 int hash = (int)_accessibility;
+                hash = (hash * 397) ^ _hasExplicitAccessibility.GetHashCode();
                 hash = (hash * 397) ^ _isUnsafe.GetHashCode();
                 hash = (hash * 397) ^ _returnsVoid.GetHashCode();
                 hash = (hash * 397) ^ StringComparer.Ordinal.GetHashCode(_returnType);
@@ -1768,6 +1965,7 @@ namespace ZeroPsp.Generators
     {
         #region Fields
 
+        private readonly bool _isThis;
         private readonly string _name;
         private readonly RefKind _refKind;
         private readonly string _typeName;
@@ -1775,6 +1973,8 @@ namespace ZeroPsp.Generators
         #endregion
 
         #region Properties
+
+        public bool IsThis => _isThis;
 
         public string Name => _name;
 
@@ -1786,11 +1986,12 @@ namespace ZeroPsp.Generators
 
         #region Constructors
 
-        public ImportParameterModel(string name, string typeName, RefKind refKind)
+        public ImportParameterModel(string name, string typeName, RefKind refKind, bool isThis)
         {
             _name = name;
             _typeName = typeName;
             _refKind = refKind;
+            _isThis = isThis;
         }
 
         #endregion
@@ -1810,6 +2011,7 @@ namespace ZeroPsp.Generators
             }
 
             return _refKind == other._refKind &&
+                _isThis == other._isThis &&
                 string.Equals(_name, other._name, StringComparison.Ordinal) &&
                 string.Equals(_typeName, other._typeName, StringComparison.Ordinal);
         }
@@ -1824,6 +2026,7 @@ namespace ZeroPsp.Generators
             unchecked
             {
                 int hash = (int)_refKind;
+                hash = (hash * 397) ^ _isThis.GetHashCode();
                 hash = (hash * 397) ^ StringComparer.Ordinal.GetHashCode(_name);
                 hash = (hash * 397) ^ StringComparer.Ordinal.GetHashCode(_typeName);
 
@@ -2344,6 +2547,7 @@ namespace ZeroPsp.Generators
         private readonly SourceLocationInfo _location;
         private readonly string _methodName;
         private readonly uint _nid;
+        private readonly int _o32ArgSlots;
         private readonly ushort _version;
 
         #endregion
@@ -2354,11 +2558,15 @@ namespace ZeroPsp.Generators
 
         public ushort Flags => _flags;
 
+        public bool IsFromSource => !_location.Equals(SourceLocationInfo.None);
+
         public SourceLocationInfo Location => _location;
 
         public string MethodName => _methodName;
 
         public uint Nid => _nid;
+
+        public int O32ArgSlots => _o32ArgSlots;
 
         public ushort Version => _version;
 
@@ -2366,13 +2574,14 @@ namespace ZeroPsp.Generators
 
         #region Constructors
 
-        public StubEntryModel(string methodName, string entryPoint, uint nid, ushort flags, ushort version, SourceLocationInfo location)
+        public StubEntryModel(string methodName, string entryPoint, uint nid, ushort flags, ushort version, int o32ArgSlots, SourceLocationInfo location)
         {
             _methodName = methodName;
             _entryPoint = entryPoint;
             _nid = nid;
             _flags = flags;
             _version = version;
+            _o32ArgSlots = o32ArgSlots;
             _location = location;
         }
 
@@ -2395,6 +2604,7 @@ namespace ZeroPsp.Generators
             return _nid == other._nid &&
                 _flags == other._flags &&
                 _version == other._version &&
+                _o32ArgSlots == other._o32ArgSlots &&
                 string.Equals(_methodName, other._methodName, StringComparison.Ordinal) &&
                 string.Equals(_entryPoint, other._entryPoint, StringComparison.Ordinal) &&
                 _location.Equals(other._location);
@@ -2414,6 +2624,7 @@ namespace ZeroPsp.Generators
                 hash = (hash * 397) ^ (int)_nid;
                 hash = (hash * 397) ^ _flags;
                 hash = (hash * 397) ^ _version;
+                hash = (hash * 397) ^ _o32ArgSlots;
 
                 return hash;
             }

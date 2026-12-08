@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\ZeroPsp.Core\ZeroPsp.Core.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="..\ZeroPsp.CoreLib\ZeroPsp.CoreLib.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <ProjectReference Include="..\ZeroPsp.Generators\ZeroPsp.Generators.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <ProjectReference Include="..\ZeroPsp.Gu\ZeroPsp.Gu.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <ProjectReference Include="..\ZeroPsp.Gum\ZeroPsp.Gum.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
@@ -38,7 +39,9 @@
       <_ZeroPspLibFiles Include="..\ZeroPsp.Core\bin\$(Configuration)\net11.0\ZeroPsp.Core.dll" />
       <_ZeroPspGeneratorFiles Include="..\ZeroPsp.Generators\bin\$(Configuration)\netstandard2.0\ZeroPsp.Generators.dll" />
       <_ZeroPspToolsFiles Include="..\ZeroPsp.Tools\bin\$(Configuration)\net11.0\ZeroPsp.Tools.*" />
+      <_ZeroPspCoreLibFiles Include="..\ZeroPsp.CoreLib\bin\$(Configuration)\net11.0\*.dll" />
 
+      <_PackageFiles Include="@(_ZeroPspCoreLibFiles)" PackagePath="tools\corelib\" />
       <_PackageFiles Include="@(_ZeroPspLibFiles)" PackagePath="lib\net11.0\" />
       <_PackageFiles Include="@(_ZeroPspGeneratorFiles)" PackagePath="analyzers\dotnet\cs\" />
       <_PackageFiles Include="@(_ZeroPspToolsFiles)" PackagePath="tools\net11.0\" />

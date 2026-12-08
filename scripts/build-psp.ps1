@@ -67,6 +67,9 @@ param(
     [ValidateSet('Release', 'Debug')]
     [string]$Configuration = 'Release',
     [string]$Bitcode = '',
+    [string]$NativeSource = '',
+    [string]$IlcPath = '',
+    [switch]$AllowEmptyApp,
     [string]$CompilerRt = '',
     [string]$VfpuLib = '',
     [switch]$EnableVfpu,
@@ -133,6 +136,8 @@ if (-not (Test-Path $Project)) {
 }
 
 Assert-OptionalFileExists -FilePath $Bitcode -ParameterName 'Bitcode'
+Assert-OptionalFileExists -FilePath $NativeSource -ParameterName 'NativeSource'
+Assert-OptionalFileExists -FilePath $IlcPath -ParameterName 'IlcPath'
 Assert-OptionalFileExists -FilePath $CompilerRt -ParameterName 'CompilerRt'
 Assert-OptionalFileExists -FilePath $VfpuLib -ParameterName 'VfpuLib'
 Assert-OptionalFileExists -FilePath $Icon0 -ParameterName 'Icon0'
@@ -204,8 +209,34 @@ if (-not [string]::IsNullOrWhiteSpace($resolvedLld)) {
 if (-not [string]::IsNullOrWhiteSpace($Bitcode)) {
     $dotnetArgs.Add("-p:ZeroPspLlvmBitcode=$Bitcode")
 }
-if (-not [string]::IsNullOrWhiteSpace($CompilerRt)) {
-    $dotnetArgs.Add("-p:ZeroPspCompilerRtPath=$CompilerRt")
+if (-not [string]::IsNullOrWhiteSpace($NativeSource)) {
+    $dotnetArgs.Add("-p:ZeroPspNativeSource=$NativeSource")
+}
+$resolvedIlc = $IlcPath
+if ([string]::IsNullOrWhiteSpace($resolvedIlc) -and [string]::IsNullOrWhiteSpace($Bitcode) -and [string]::IsNullOrWhiteSpace($NativeSource)) {
+    $defaultIlc = Join-Path $env:LOCALAPPDATA 'Programs\ZeroPsp\ilc-10.0.0-rc.1.26357.1\tools\ilc.exe'
+    if (Test-Path $defaultIlc) {
+        $resolvedIlc = $defaultIlc
+    }
+}
+if (-not [string]::IsNullOrWhiteSpace($resolvedIlc)) {
+    $dotnetArgs.Add("-p:ZeroPspIlcPath=$resolvedIlc")
+}
+if ($AllowEmptyApp) {
+    $dotnetArgs.Add('-p:ZeroPspAllowEmptyApp=true')
+}
+$resolvedCompilerRt = $CompilerRt
+if ([string]::IsNullOrWhiteSpace($resolvedCompilerRt)) {
+    $defaultCompilerRt = Join-Path $env:LOCALAPPDATA 'Programs\ZeroPsp\lib\mipsel\libcompiler_rt.a'
+    if (Test-Path $defaultCompilerRt) {
+        $resolvedCompilerRt = $defaultCompilerRt
+    }
+    else {
+        Write-Warning "mipsel libcompiler_rt.a was not found at '$defaultCompilerRt'. Apps that use floating point or 64-bit division will fail to link with undefined symbols such as __addsf3 or __udivdi3. Run .\scripts\setup.ps1 to build it, or pass -CompilerRt."
+    }
+}
+if (-not [string]::IsNullOrWhiteSpace($resolvedCompilerRt)) {
+    $dotnetArgs.Add("-p:ZeroPspCompilerRtPath=$resolvedCompilerRt")
 }
 if (-not [string]::IsNullOrWhiteSpace($VfpuLib)) {
     $dotnetArgs.Add("-p:ZeroPspVfpuLibPath=$VfpuLib")
@@ -225,8 +256,22 @@ if (-not [string]::IsNullOrWhiteSpace($Icon0)) {
 if (-not [string]::IsNullOrWhiteSpace($Pic1)) {
     $dotnetArgs.Add("-p:ZeroPspPic1Path=$Pic1")
 }
-if (-not [string]::IsNullOrWhiteSpace($PpssppPath)) {
-    $dotnetArgs.Add("-p:ZeroPspPpssppPath=$PpssppPath")
+$resolvedPpsspp = $PpssppPath
+if ($Run -and [string]::IsNullOrWhiteSpace($resolvedPpsspp)) {
+    $ppssppDirs = @(
+        (Join-Path $env:LOCALAPPDATA 'Programs\PPSSPP'),
+        (Join-Path $env:ProgramFiles 'PPSSPP')
+    )
+    foreach ($tool in @('PPSSPPHeadless', 'PPSSPPWindows64', 'PPSSPPWindows')) {
+        $candidate = Resolve-ToolPath -ExplicitPath '' -ToolName $tool -FallbackDirs $ppssppDirs
+        if (-not [string]::IsNullOrWhiteSpace($candidate)) {
+            $resolvedPpsspp = $candidate
+            break
+        }
+    }
+}
+if (-not [string]::IsNullOrWhiteSpace($resolvedPpsspp)) {
+    $dotnetArgs.Add("-p:ZeroPspPpssppPath=$resolvedPpsspp")
 }
 
 $formattedCommand = 'dotnet ' + (($dotnetArgs | ForEach-Object { if ($_ -match '\s') { "`"$_`"" } else { $_ } }) -join ' ')

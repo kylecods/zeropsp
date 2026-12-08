@@ -9,6 +9,9 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 PROJECT="${REPO_ROOT}/samples/HelloPsp/HelloPsp.csproj"
 CONFIGURATION="Release"
 BITCODE=""
+NATIVE_SOURCE=""
+ILC_PATH=""
+ALLOW_EMPTY_APP=0
 COMPILER_RT=""
 VFPU_LIB=""
 ENABLE_VFPU=0
@@ -30,6 +33,9 @@ Options:
   -p, --project <path>        Path to .csproj (default: samples/HelloPsp/HelloPsp.csproj)
   -c, --configuration <cfg>   Release or Debug (default: Release)
       --bitcode <path>        Path to LLVM bitcode (.bc) emitted by Zero C# / NativeAOT-LLVM
+      --native-source <path>  Path to a native C/LLVM-IR/MIPS source file defining Program_Main
+      --ilc <path>            Path to NativeAOT-LLVM ilc binary for automatic C# -> .bc compilation
+      --allow-empty-app       Allow building a crt0-only stub without application bitcode/source
       --compiler-rt <path>    Path to mipsel libcompiler_rt.a
       --vfpu-lib <path>       Path to pre-assembled libvfpu.a
       --enable-vfpu           Assemble vfpu_math.s directly (requires VFPU-capable assembler)
@@ -51,6 +57,9 @@ while [[ $# -gt 0 ]]; do
         -p|--project) PROJECT="$2"; shift 2 ;;
         -c|--configuration) CONFIGURATION="$2"; shift 2 ;;
         --bitcode) BITCODE="$2"; shift 2 ;;
+        --native-source) NATIVE_SOURCE="$2"; shift 2 ;;
+        --ilc) ILC_PATH="$2"; shift 2 ;;
+        --allow-empty-app) ALLOW_EMPTY_APP=1; shift ;;
         --compiler-rt) COMPILER_RT="$2"; shift 2 ;;
         --vfpu-lib) VFPU_LIB="$2"; shift 2 ;;
         --enable-vfpu) ENABLE_VFPU=1; shift ;;
@@ -88,19 +97,33 @@ check_optional_file() {
 }
 
 check_optional_file "${BITCODE}" "--bitcode"
+check_optional_file "${NATIVE_SOURCE}" "--native-source"
+check_optional_file "${ILC_PATH}" "--ilc"
 check_optional_file "${COMPILER_RT}" "--compiler-rt"
 check_optional_file "${VFPU_LIB}" "--vfpu-lib"
 check_optional_file "${ICON0}" "--icon0"
 check_optional_file "${PIC1}" "--pic1"
 
 OS_NAME="$(uname -s)"
+CLANG_SUBCOMMAND=""
+TARGET_TRIPLE=""
+CLANG_EXPLICIT=0
+if [[ -n "${CLANG_PATH}" ]]; then
+    CLANG_EXPLICIT=1
+fi
+
 if [[ "${OS_NAME}" == "Darwin" ]]; then
-    for dir in /opt/homebrew/opt/llvm/bin /usr/local/opt/llvm/bin; do
-        if [[ -x "${dir}/clang" && -x "${dir}/ld.lld" ]]; then
-            [[ -z "${CLANG_PATH}" ]] && CLANG_PATH="${dir}/clang"
-            [[ -z "${LLD_PATH}" ]] && LLD_PATH="${dir}/ld.lld"
-            break
+    # Apple clang has no MIPS backend, and Homebrew ships ld.lld in its own 'lld' formula,
+    # so clang and ld.lld are located independently of each other.
+    for prefix in /opt/homebrew/opt /usr/local/opt; do
+        if [[ -z "${CLANG_PATH}" && -x "${prefix}/llvm/bin/clang" ]]; then
+            CLANG_PATH="${prefix}/llvm/bin/clang"
         fi
+        for lld_dir in "${prefix}/lld/bin" "${prefix}/llvm/bin"; do
+            if [[ -z "${LLD_PATH}" && -x "${lld_dir}/ld.lld" ]]; then
+                LLD_PATH="${lld_dir}/ld.lld"
+            fi
+        done
     done
 fi
 
@@ -111,10 +134,65 @@ if [[ -z "${LLD_PATH}" ]] && command -v ld.lld >/dev/null 2>&1; then
     LLD_PATH="$(command -v ld.lld)"
 fi
 
+clang_supports_mipsel() {
+    local clang_exe="$1"
+    local targets=""
+    if [[ -z "${clang_exe}" ]]; then
+        return 1
+    fi
+    targets="$("${clang_exe}" --print-targets 2>/dev/null || true)"
+    grep -qw 'mipsel' <<<"${targets}"
+}
+
+# A clang without the mipsel target (Apple clang, some distro builds) cannot compile for the PSP;
+# fall back to Zig, whose bundled clang frontend supports every LLVM target.
+if [[ ${CLANG_EXPLICIT} -eq 0 ]] && ! clang_supports_mipsel "${CLANG_PATH}"; then
+    if command -v zig >/dev/null 2>&1; then
+        CLANG_PATH="$(command -v zig)"
+        CLANG_SUBCOMMAND="cc"
+        TARGET_TRIPLE="mipsel-freestanding-eabi"
+    fi
+fi
+
 if [[ ${DRY_RUN} -eq 0 ]]; then
     if [[ -z "${CLANG_PATH}" || -z "${LLD_PATH}" ]]; then
-        echo "Error: LLVM (clang and ld.lld) was not found. Run ./scripts/setup.sh or pass --clang and --lld." >&2
+        echo "Error: MIPS32 LLVM compiler (clang with the mipsel target, or zig) and ld.lld were not found. Run ./scripts/setup.sh or pass --clang and --lld." >&2
         exit 1
+    fi
+    if [[ -z "${CLANG_SUBCOMMAND}" ]] && ! clang_supports_mipsel "${CLANG_PATH}"; then
+        echo "Error: Found clang at '${CLANG_PATH}', but it was built without the 'mipsel' LLVM target. Install Zig (./scripts/setup.sh) or pass a mipsel-enabled clang via --clang." >&2
+        exit 1
+    fi
+fi
+
+# The default libcompiler_rt.a is built by setup.sh with Zig's soft-float mipsel ABI, so it is only
+# picked up automatically when Zig is also the compiler; other compilers need an explicit --compiler-rt.
+if [[ -z "${COMPILER_RT}" && -n "${CLANG_SUBCOMMAND}" ]]; then
+    DEFAULT_COMPILER_RT="${HOME}/.local/share/zeropsp/lib/mipsel/libcompiler_rt.a"
+    if [[ -f "${DEFAULT_COMPILER_RT}" ]]; then
+        COMPILER_RT="${DEFAULT_COMPILER_RT}"
+    else
+        echo "Warning: mipsel libcompiler_rt.a was not found at '${DEFAULT_COMPILER_RT}'. Apps that use floating point or 64-bit division will fail to link with undefined symbols such as __addsf3 or __udivdi3. Run ./scripts/setup.sh to build it, or pass --compiler-rt." >&2
+    fi
+fi
+
+if [[ ${RUN_AFTER_BUILD} -eq 1 && -z "${PPSSPP_PATH}" ]]; then
+    for ppsspp_bin in PPSSPPHeadless PPSSPPSDL ppsspp; do
+        if command -v "${ppsspp_bin}" >/dev/null 2>&1; then
+            PPSSPP_PATH="$(command -v "${ppsspp_bin}")"
+            break
+        fi
+    done
+
+    if [[ -z "${PPSSPP_PATH}" && "${OS_NAME}" == "Darwin" ]]; then
+        for app_dir in /Applications/PPSSPP*.app; do
+            for candidate in "${app_dir}/Contents/MacOS/"*; do
+                if [[ -f "${candidate}" && -x "${candidate}" ]]; then
+                    PPSSPP_PATH="${candidate}"
+                    break 2
+                fi
+            done
+        done
     fi
 fi
 
@@ -128,8 +206,20 @@ fi
 DOTNET_ARGS+=(-c "${CONFIGURATION}" -p:ZeroTarget=psp)
 
 [[ -n "${CLANG_PATH}" ]] && DOTNET_ARGS+=("-p:ZeroPspClangPath=${CLANG_PATH}")
+[[ -n "${CLANG_SUBCOMMAND}" ]] && DOTNET_ARGS+=("-p:ZeroPspClangSubcommand=${CLANG_SUBCOMMAND}")
+[[ -n "${TARGET_TRIPLE}" ]] && DOTNET_ARGS+=("-p:ZeroPspTargetTriple=${TARGET_TRIPLE}")
 [[ -n "${LLD_PATH}" ]] && DOTNET_ARGS+=("-p:ZeroPspLldPath=${LLD_PATH}")
+if [[ -z "${ILC_PATH}" && -z "${BITCODE}" && -z "${NATIVE_SOURCE}" ]]; then
+    DEFAULT_ILC="${HOME}/.local/share/zeropsp/ilc-10.0.0-rc.1.26357.1/tools/ilc"
+    if [[ -x "${DEFAULT_ILC}" ]]; then
+        ILC_PATH="${DEFAULT_ILC}"
+    fi
+fi
+
 [[ -n "${BITCODE}" ]] && DOTNET_ARGS+=("-p:ZeroPspLlvmBitcode=${BITCODE}")
+[[ -n "${NATIVE_SOURCE}" ]] && DOTNET_ARGS+=("-p:ZeroPspNativeSource=${NATIVE_SOURCE}")
+[[ -n "${ILC_PATH}" ]] && DOTNET_ARGS+=("-p:ZeroPspIlcPath=${ILC_PATH}")
+[[ ${ALLOW_EMPTY_APP} -eq 1 ]] && DOTNET_ARGS+=("-p:ZeroPspAllowEmptyApp=true")
 [[ -n "${COMPILER_RT}" ]] && DOTNET_ARGS+=("-p:ZeroPspCompilerRtPath=${COMPILER_RT}")
 [[ -n "${VFPU_LIB}" ]] && DOTNET_ARGS+=("-p:ZeroPspVfpuLibPath=${VFPU_LIB}")
 [[ ${ENABLE_VFPU} -eq 1 ]] && DOTNET_ARGS+=("-p:ZeroPspEnableVfpu=true")

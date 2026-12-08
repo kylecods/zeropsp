@@ -87,6 +87,14 @@ SECTIONS
         *(.sdata .sdata.* .gnu.linkonce.s.*)
     }
 
+    /* Linker-synthesised MIPS GOT header. It must be placed explicitly ahead of .bss:
+       as an orphan it lands after .bss, which forces the whole zero-initialised .bss
+       (including the runtime heap) to be written into the ELF/PRX/EBOOT as file data. */
+    .got :
+    {
+        *(.got .got.*)
+    }
+
     .bss :
     {
         . = ALIGN(4);

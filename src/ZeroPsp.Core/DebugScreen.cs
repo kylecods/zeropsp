@@ -15,12 +15,18 @@ namespace ZeroPsp.Core
         #region Fields
 
         private uint _backgroundColor = 0xFF000000u;
+        private readonly uint[] _cellBgColors;
+        private readonly char[] _cellChars;
+        private readonly uint[] _cellFgColors;
+        private readonly bool[] _cellPresent;
         private readonly int _columns;
         private int _cursorX;
         private int _cursorY;
+        private bool _hasDrawnCells;
         private readonly int _height;
         private uint[]? _managedBuffer;
         private unsafe uint* _nativeBuffer;
+        private bool _pixelWritesEnabled = true;
         private readonly int _rows;
         private readonly int _stride;
         private uint _textColor = 0xFFFFFFFFu;
@@ -75,6 +81,8 @@ namespace ZeroPsp.Core
         /// </summary>
         public int Width => _width;
 
+        internal bool HasDrawnCells => _hasDrawnCells;
+
         #endregion
 
         #region Constructors
@@ -113,6 +121,11 @@ namespace ZeroPsp.Core
             _stride = stride;
             _columns = width / 8;
             _rows = height / 8;
+            int cellCount = _columns * _rows;
+            _cellChars = new char[cellCount];
+            _cellFgColors = new uint[cellCount];
+            _cellBgColors = new uint[cellCount];
+            _cellPresent = new bool[cellCount];
         }
 
         /// <summary>
@@ -155,6 +168,11 @@ namespace ZeroPsp.Core
             _stride = stride;
             _columns = width / 8;
             _rows = height / 8;
+            int cellCount = _columns * _rows;
+            _cellChars = new char[cellCount];
+            _cellFgColors = new uint[cellCount];
+            _cellBgColors = new uint[cellCount];
+            _cellPresent = new bool[cellCount];
         }
 
         /// <summary>
@@ -183,6 +201,11 @@ namespace ZeroPsp.Core
             _stride = stride;
             _columns = width / 8;
             _rows = height / 8;
+            int cellCount = _columns * _rows;
+            _cellChars = new char[cellCount];
+            _cellFgColors = new uint[cellCount];
+            _cellBgColors = new uint[cellCount];
+            _cellPresent = new bool[cellCount];
         }
 
         #endregion
@@ -197,14 +220,19 @@ namespace ZeroPsp.Core
         /// </remarks>
         public void Clear()
         {
-            Span<uint> span = GetPixelSpan();
-
-            for (int y = 0; y < _height; y++)
+            if (_pixelWritesEnabled)
             {
-                int rowStart = y * _stride;
-                span.Slice(rowStart, _width).Fill(_backgroundColor);
+                Span<uint> span = GetPixelSpan();
+
+                for (int y = 0; y < _height; y++)
+                {
+                    int rowStart = y * _stride;
+                    span.Slice(rowStart, _width).Fill(_backgroundColor);
+                }
             }
 
+            _cellPresent.AsSpan().Clear();
+            _hasDrawnCells = false;
             _cursorX = 0;
             _cursorY = 0;
         }
@@ -340,6 +368,31 @@ namespace ZeroPsp.Core
             _nativeBuffer = framebuffer;
         }
 
+        internal void SetPixelWritesEnabled(bool enabled)
+        {
+            _pixelWritesEnabled = enabled;
+        }
+
+        internal bool TryGetCell(int column, int row, out char ch, out uint fgColor, out uint bgColor)
+        {
+            int index = (row * _columns) + column;
+
+            if (!_cellPresent[index])
+            {
+                ch = '\0';
+                fgColor = 0u;
+                bgColor = 0u;
+
+                return false;
+            }
+
+            ch = _cellChars[index];
+            fgColor = _cellFgColors[index];
+            bgColor = _cellBgColors[index];
+
+            return true;
+        }
+
         #endregion
 
         #region Private Methods
@@ -360,13 +413,33 @@ namespace ZeroPsp.Core
 
         private unsafe Span<uint> GetPixelSpan()
         {
-            return _managedBuffer is not null
-                ? _managedBuffer.AsSpan()
-                : new Span<uint>(_nativeBuffer, _stride * _height);
+            if (!_pixelWritesEnabled)
+            {
+                return Span<uint>.Empty;
+            }
+
+            if (_managedBuffer is not null)
+            {
+                return _managedBuffer.AsSpan();
+            }
+
+            return new Span<uint>(ToUncachedEdramPointer(_nativeBuffer), _stride * _height);
         }
 
         private void RenderGlyph(Span<uint> pixels, int cellX, int cellY, char ch)
         {
+            int cellIndex = (cellY * _columns) + cellX;
+            _cellChars[cellIndex] = ch;
+            _cellFgColors[cellIndex] = _textColor;
+            _cellBgColors[cellIndex] = _backgroundColor;
+            _cellPresent[cellIndex] = true;
+            _hasDrawnCells = true;
+
+            if (!_pixelWritesEnabled)
+            {
+                return;
+            }
+
             ReadOnlySpan<byte> glyph = BitmapFont8x8.GetGlyph(ch);
             int baseX = cellX * 8;
             int baseY = cellY * 8;
@@ -386,21 +459,59 @@ namespace ZeroPsp.Core
 
         private void ScrollUpOneRow(Span<uint> pixels)
         {
-            int copyPixelRows = (_rows - 1) * 8;
-
-            for (int y = 0; y < copyPixelRows; y++)
+            if (_rows > 1)
             {
-                int srcRow = (y + 8) * _stride;
-                int dstRow = y * _stride;
-                pixels.Slice(srcRow, _width).CopyTo(pixels.Slice(dstRow, _width));
+                int shiftCount = (_rows - 1) * _columns;
+
+                for (int i = 0; i < shiftCount; i++)
+                {
+                    int src = i + _columns;
+                    _cellChars[i] = _cellChars[src];
+                    _cellFgColors[i] = _cellFgColors[src];
+                    _cellBgColors[i] = _cellBgColors[src];
+                    _cellPresent[i] = _cellPresent[src];
+                }
+
+                for (int i = shiftCount; i < _rows * _columns; i++)
+                {
+                    _cellPresent[i] = false;
+                }
+            }
+            else
+            {
+                _cellPresent.AsSpan().Clear();
             }
 
-            for (int y = copyPixelRows; y < _rows * 8; y++)
+            if (_pixelWritesEnabled)
             {
-                pixels.Slice(y * _stride, _width).Fill(_backgroundColor);
+                int copyPixelRows = (_rows - 1) * 8;
+
+                for (int y = 0; y < copyPixelRows; y++)
+                {
+                    int srcRow = (y + 8) * _stride;
+                    int dstRow = y * _stride;
+                    pixels.Slice(srcRow, _width).CopyTo(pixels.Slice(dstRow, _width));
+                }
+
+                for (int y = copyPixelRows; y < _rows * 8; y++)
+                {
+                    pixels.Slice(y * _stride, _width).Fill(_backgroundColor);
+                }
             }
 
             _cursorY = _rows - 1;
+        }
+
+        private static unsafe uint* ToUncachedEdramPointer(uint* ptr)
+        {
+            nuint addr = (nuint)ptr;
+
+            if (addr >= 0x04000000u && addr < 0x04200000u)
+            {
+                return (uint*)(addr | 0x40000000u);
+            }
+
+            return ptr;
         }
 
         private static void ValidateGeometry(int width, int height, int stride)

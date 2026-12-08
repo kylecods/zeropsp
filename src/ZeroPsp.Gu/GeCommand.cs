@@ -114,69 +114,89 @@ namespace ZeroPsp.Gu
         LightEnable = 0x17,
 
         /// <summary>
-        /// Depth clipping enable (<c>0x18</c>).
+        /// Hardware light 0 enable (<c>0x18</c>).
         /// </summary>
-        ClipEnable = 0x18,
+        Light0Enable = 0x18,
 
         /// <summary>
-        /// Backface culling enable (<c>0x19</c>).
+        /// Hardware light 1 enable (<c>0x19</c>).
         /// </summary>
-        CullFaceEnable = 0x19,
+        Light1Enable = 0x19,
 
         /// <summary>
-        /// 2D texture mapping enable (<c>0x1A</c>).
+        /// Hardware light 2 enable (<c>0x1A</c>).
         /// </summary>
-        Texture2DEnable = 0x1A,
+        Light2Enable = 0x1A,
 
         /// <summary>
-        /// Fog enable (<c>0x1B</c>).
+        /// Hardware light 3 enable (<c>0x1B</c>).
         /// </summary>
-        FogEnable = 0x1B,
+        Light3Enable = 0x1B,
 
         /// <summary>
-        /// Color dithering enable (<c>0x1C</c>).
+        /// Depth clipping enable (<c>0x1C</c>).
         /// </summary>
-        DitherEnable = 0x1C,
+        ClipEnable = 0x1C,
 
         /// <summary>
-        /// Alpha blending enable (<c>0x1D</c>).
+        /// Backface culling enable (<c>0x1D</c>).
         /// </summary>
-        AlphaBlendEnable = 0x1D,
+        CullFaceEnable = 0x1D,
 
         /// <summary>
-        /// Alpha test enable (<c>0x1E</c>).
+        /// 2D texture mapping enable (<c>0x1E</c>).
         /// </summary>
-        AlphaTestEnable = 0x1E,
+        Texture2DEnable = 0x1E,
 
         /// <summary>
-        /// Depth test enable (<c>0x1F</c>).
+        /// Fog enable (<c>0x1F</c>).
         /// </summary>
-        DepthTestEnable = 0x1F,
+        FogEnable = 0x1F,
 
         /// <summary>
-        /// Stencil test enable (<c>0x20</c>).
+        /// Color dithering enable (<c>0x20</c>).
         /// </summary>
-        StencilTestEnable = 0x20,
+        DitherEnable = 0x20,
 
         /// <summary>
-        /// Line anti-aliasing enable (<c>0x21</c>).
+        /// Alpha blending enable (<c>0x21</c>).
         /// </summary>
-        AntiAliasEnable = 0x21,
+        AlphaBlendEnable = 0x21,
 
         /// <summary>
-        /// Patch culling enable (<c>0x22</c>).
+        /// Alpha test enable (<c>0x22</c>).
         /// </summary>
-        PatchCullEnable = 0x22,
+        AlphaTestEnable = 0x22,
 
         /// <summary>
-        /// Color test enable (<c>0x23</c>).
+        /// Depth test enable (<c>0x23</c>).
         /// </summary>
-        ColorTestEnable = 0x23,
+        DepthTestEnable = 0x23,
 
         /// <summary>
-        /// Logical pixel operation enable (<c>0x24</c>).
+        /// Stencil test enable (<c>0x24</c>).
         /// </summary>
-        LogicalOpEnable = 0x24,
+        StencilTestEnable = 0x24,
+
+        /// <summary>
+        /// Line anti-aliasing enable (<c>0x25</c>).
+        /// </summary>
+        AntiAliasEnable = 0x25,
+
+        /// <summary>
+        /// Patch culling enable (<c>0x26</c>).
+        /// </summary>
+        PatchCullEnable = 0x26,
+
+        /// <summary>
+        /// Color test enable (<c>0x27</c>).
+        /// </summary>
+        ColorTestEnable = 0x27,
+
+        /// <summary>
+        /// Logical pixel operation enable (<c>0x28</c>).
+        /// </summary>
+        LogicalOpEnable = 0x28,
 
         /// <summary>
         /// Bone matrix index (<c>0x2A</c>).
@@ -257,6 +277,26 @@ namespace ZeroPsp.Gu
         /// Viewport Z center (<c>0x47</c>).
         /// </summary>
         ViewportZCenter = 0x47,
+
+        /// <summary>
+        /// Texture U coordinate scale (<c>0x48</c>).
+        /// </summary>
+        TexScaleU = 0x48,
+
+        /// <summary>
+        /// Texture V coordinate scale (<c>0x49</c>).
+        /// </summary>
+        TexScaleV = 0x49,
+
+        /// <summary>
+        /// Texture U coordinate offset (<c>0x4A</c>).
+        /// </summary>
+        TexOffsetU = 0x4A,
+
+        /// <summary>
+        /// Texture V coordinate offset (<c>0x4B</c>).
+        /// </summary>
+        TexOffsetV = 0x4B,
 
         /// <summary>
         /// Screen space X offset (<c>0x4C</c>).

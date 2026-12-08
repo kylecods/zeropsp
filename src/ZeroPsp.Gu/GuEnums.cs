@@ -590,4 +590,91 @@ namespace ZeroPsp.Gu
         /// </summary>
         Texture = 3
     }
+
+    /// <summary>
+    /// Polygon front-face winding conventions accepted by <c>GuContext.FrontFace</c>.
+    /// </summary>
+    /// <remarks>
+    /// Matches <c>GU_CW</c> (<c>0</c>) and <c>GU_CCW</c> (<c>1</c>). These are API values, not the raw <see cref="GeCommand.FrontFace"/> argument, which is inverted (<c>1</c> for clockwise, <c>0</c> for counter-clockwise).
+    /// </remarks>
+    public enum GuFrontFace : uint
+    {
+        /// <summary>
+        /// Clockwise vertices define the front face.
+        /// </summary>
+        Clockwise = 0u,
+
+        /// <summary>
+        /// Counter-clockwise vertices define the front face.
+        /// </summary>
+        CounterClockwise = 1u
+    }
+
+    /// <summary>
+    /// Polygon shading models encoded into <see cref="GeCommand.ShadeModel"/>.
+    /// </summary>
+    /// <remarks>
+    /// Matches <c>GU_FLAT</c> (<c>0</c>) and <c>GU_SMOOTH</c> (<c>1</c>).
+    /// </remarks>
+    public enum GuShadeModel : uint
+    {
+        /// <summary>
+        /// Flat shading using a single provoking vertex color per primitive.
+        /// </summary>
+        Flat = 0u,
+
+        /// <summary>
+        /// Gouraud smooth shading interpolating vertex colors across primitives.
+        /// </summary>
+        Smooth = 1u
+    }
+
+    /// <summary>
+    /// Comparison functions encoded into <see cref="GeCommand.DepthFunc"/>, <see cref="GeCommand.AlphaFunc"/>, and <see cref="GeCommand.StencilFunc"/>.
+    /// </summary>
+    /// <remarks>
+    /// Matches <c>GU_NEVER</c> (<c>0</c>) through <c>GU_GEQUAL</c> (<c>7</c>).
+    /// </remarks>
+    public enum GuTestFunc : uint
+    {
+        /// <summary>
+        /// Never pass.
+        /// </summary>
+        Never = 0u,
+
+        /// <summary>
+        /// Always pass.
+        /// </summary>
+        Always = 1u,
+
+        /// <summary>
+        /// Pass if equal.
+        /// </summary>
+        Equal = 2u,
+
+        /// <summary>
+        /// Pass if not equal.
+        /// </summary>
+        NotEqual = 3u,
+
+        /// <summary>
+        /// Pass if strictly less.
+        /// </summary>
+        Less = 4u,
+
+        /// <summary>
+        /// Pass if less than or equal.
+        /// </summary>
+        LessOrEqual = 5u,
+
+        /// <summary>
+        /// Pass if strictly greater.
+        /// </summary>
+        Greater = 6u,
+
+        /// <summary>
+        /// Pass if greater than or equal.
+        /// </summary>
+        GreaterOrEqual = 7u
+    }
 }

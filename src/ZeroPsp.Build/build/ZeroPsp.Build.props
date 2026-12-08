@@ -4,6 +4,7 @@
     <ZeroPspBuildDir>$(MSBuildThisFileDirectory)</ZeroPspBuildDir>
     <ZeroPspLinkerScript Condition="'$(ZeroPspLinkerScript)' == ''">$(MSBuildThisFileDirectory)psp.ld</ZeroPspLinkerScript>
     <ZeroPspCrt0Path Condition="'$(ZeroPspCrt0Path)' == ''">$(MSBuildThisFileDirectory)crt0.s</ZeroPspCrt0Path>
+    <ZeroPspRtPath Condition="'$(ZeroPspRtPath)' == ''">$(MSBuildThisFileDirectory)zeropsp_rt.c</ZeroPspRtPath>
     <ZeroPspVfpuMathPath Condition="'$(ZeroPspVfpuMathPath)' == ''">$(MSBuildThisFileDirectory)vfpu_math.s</ZeroPspVfpuMathPath>
     <ZeroPspVfpuLibPath Condition="'$(ZeroPspVfpuLibPath)' == ''"></ZeroPspVfpuLibPath>
     <ZeroPspEnableVfpu Condition="'$(ZeroPspEnableVfpu)' == ''">false</ZeroPspEnableVfpu>
@@ -11,8 +12,18 @@
     <ZeroPspClangSubcommand Condition="'$(ZeroPspClangSubcommand)' == ''"></ZeroPspClangSubcommand>
     <ZeroPspLldPath Condition="'$(ZeroPspLldPath)' == ''">ld.lld</ZeroPspLldPath>
     <ZeroPspTargetTriple Condition="'$(ZeroPspTargetTriple)' == ''">mipsel-unknown-none</ZeroPspTargetTriple>
-    <ZeroPspClangAsmFlags Condition="'$(ZeroPspClangAsmFlags)' == ''">-target $(ZeroPspTargetTriple) -mabi=32 -mcpu=mips32r2 -msingle-float -fno-pic -mno-abicalls</ZeroPspClangAsmFlags>
-    <ZeroPspClangFlags Condition="'$(ZeroPspClangFlags)' == ''">$(ZeroPspClangAsmFlags) -G0</ZeroPspClangFlags>
+    <ZeroPspClangAsmFlags Condition="'$(ZeroPspClangAsmFlags)' == ''">-target $(ZeroPspTargetTriple) -mabi=32 -mcpu=mips2 -msingle-float -fno-pic -mno-abicalls</ZeroPspClangAsmFlags>
+    <!-- -mno-check-zero-division: the Allegrex does not implement MIPS trap instructions, so clang's default
+         "teq divisor, $zero, 7" after div/divu must not be emitted. ilc already guards every non-constant divisor with an
+         explicit DivideByZeroException check.
+         -mno-gpopt: -G0 already disables small-data ($gp-relative) accesses; without it the MIPS backend prints
+         "cannot use small-data accesses for '-mabicalls'" for every compilation unit (zig cc re-adds -noabicalls). -->
+    <ZeroPspClangFlags Condition="'$(ZeroPspClangFlags)' == ''">$(ZeroPspClangAsmFlags) -G0 -mno-gpopt -mno-check-zero-division</ZeroPspClangFlags>
+    <ZeroPspAllowEmptyApp Condition="'$(ZeroPspAllowEmptyApp)' == ''">false</ZeroPspAllowEmptyApp>
+    <ZeroPspNativeSource Condition="'$(ZeroPspNativeSource)' == ''"></ZeroPspNativeSource>
+    <ZeroPspIlcPath Condition="'$(ZeroPspIlcPath)' == ''"></ZeroPspIlcPath>
+    <ZeroPspCoreLibPath Condition="'$(ZeroPspCoreLibPath)' == ''"></ZeroPspCoreLibPath>
+    <ZeroPspDirectPInvoke Condition="'$(ZeroPspDirectPInvoke)' == ''">__Internal</ZeroPspDirectPInvoke>
     <ZeroPspCompilerRtPath Condition="'$(ZeroPspCompilerRtPath)' == ''"></ZeroPspCompilerRtPath>
     <ZeroPspPpssppPath Condition="'$(ZeroPspPpssppPath)' == ''">PPSSPPHeadless</ZeroPspPpssppPath>
     <ZeroPspPpssppArgs Condition="'$(ZeroPspPpssppArgs)' == ''"></ZeroPspPpssppArgs>

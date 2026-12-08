@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <AssemblyName>System.Private.CoreLib</AssemblyName>
+    <RootNamespace>System</RootNamespace>
+    <NoStdLib>true</NoStdLib>
+    <NoConfig>true</NoConfig>
+    <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <RuntimeMetadataVersion>v4.0.30319</RuntimeMetadataVersion>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="CoreLib.cs" />
+  </ItemGroup>
+
+  <Target Name="BuildZeroPspFacades" AfterTargets="Build">
+    <ItemGroup>
+      <_ZeroPspFacade Include="Facades\System.Runtime.cs" OutputName="System.Runtime.dll" />
+      <_ZeroPspFacade Include="Facades\System.Memory.cs" OutputName="System.Memory.dll" />
+      <_ZeroPspFacade Include="Facades\System.Runtime.InteropServices.cs" OutputName="System.Runtime.InteropServices.dll" />
+      <_ZeroPspFacade Include="Facades\System.Threading.cs" OutputName="System.Threading.dll" />
+    </ItemGroup>
+
+    <Csc Sources="%(_ZeroPspFacade.Identity)"
+         References="$(TargetPath)"
+         TargetType="library"
+         NoStandardLib="true"
+         NoConfig="true"
+         OutputAssembly="$(TargetDir)%(_ZeroPspFacade.OutputName)" />
+  </Target>
+</Project>

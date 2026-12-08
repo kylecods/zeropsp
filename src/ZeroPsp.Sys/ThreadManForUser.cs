@@ -219,6 +219,20 @@ namespace ZeroPsp.Sys
         [PspImport(Nid = 0x4E3A1105u)]
         public static partial int sceKernelWaitSema(int semaId, int signal, uint* timeout);
 
+        /// <summary>
+        /// Waits until the specified thread finishes execution or an optional timeout expires.
+        /// </summary>
+        /// <param name="threadId">Thread UID returned by <see cref="sceKernelCreateThread"/>.</param>
+        /// <param name="timeout">Optional pointer to timeout in microseconds, or <see langword="null"/> to wait indefinitely.</param>
+        /// <returns>
+        /// <c>0</c> on success, or a negative PSP error code.
+        /// </returns>
+        /// <remarks>
+        /// NID <c>0x278C0DF5</c>.
+        /// </remarks>
+        [PspImport(Nid = 0x278C0DF5u)]
+        public static partial int sceKernelWaitThreadEnd(int threadId, uint* timeout);
+
         #endregion
     }
 }

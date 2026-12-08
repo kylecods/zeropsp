@@ -225,6 +225,47 @@ namespace ZeroPsp.Gu
         }
 
         /// <summary>
+        /// Configures the hardware depth buffer comparison function.
+        /// </summary>
+        /// <param name="func">Comparison function (<see cref="GuTestFunc"/>).</param>
+        /// <remarks>
+        /// Emits <see cref="GeCommand.DepthFunc"/>.
+        /// </remarks>
+        public void DepthFunc(GuTestFunc func)
+        {
+            SendCommand(GeCommand.DepthFunc, (uint)func);
+        }
+
+        /// <summary>
+        /// Configures the GE depth transform scale, center, and clamping bounds.
+        /// </summary>
+        /// <param name="near">16-bit depth value mapped to normalized device coordinate <c>-1</c> (<c>0..65535</c>).</param>
+        /// <param name="far">16-bit depth value mapped to normalized device coordinate <c>+1</c> (<c>0..65535</c>).</param>
+        /// <remarks>
+        /// Emits <see cref="GeCommand.ViewportZScale"/>, <see cref="GeCommand.ViewportZCenter"/>, <see cref="GeCommand.MinZ"/>, and <see cref="GeCommand.MaxZ"/>.
+        /// </remarks>
+        public void DepthRange(int near, int far)
+        {
+            if (near < 0 || near > ushort.MaxValue)
+            {
+                throw new ArgumentOutOfRangeException(nameof(near), near, "Depth range near value must be between 0 and 65535.");
+            }
+
+            if (far < 0 || far > ushort.MaxValue)
+            {
+                throw new ArgumentOutOfRangeException(nameof(far), far, "Depth range far value must be between 0 and 65535.");
+            }
+
+            int minZ = Math.Min(near, far);
+            int maxZ = Math.Max(near, far);
+
+            SendCommandFloat(GeCommand.ViewportZScale, (far - near) * 0.5f);
+            SendCommandFloat(GeCommand.ViewportZCenter, (far + near) * 0.5f);
+            SendCommand(GeCommand.MinZ, (uint)minZ);
+            SendCommand(GeCommand.MaxZ, (uint)maxZ);
+        }
+
+        /// <summary>
         /// Disables a GE hardware pipeline state.
         /// </summary>
         /// <param name="state">The pipeline state to disable.</param>
@@ -277,6 +318,12 @@ namespace ZeroPsp.Gu
             _dispHeight = height;
             _dispOffset = vramOffset;
             _dispStride = strideWidth;
+
+            if (_active)
+            {
+                SendCommand(GeCommand.Region1, 0u);
+                SendCommand(GeCommand.Region2, ((uint)(height - 1) << 10) | (uint)(width - 1));
+            }
         }
 
         /// <summary>
@@ -479,6 +526,7 @@ namespace ZeroPsp.Gu
                     if (qid >= 0)
                     {
                         _ = SceGeUser.sceGeListSync(qid, 0);
+                        _ = SceGeUser.sceGeDrawSync(0);
                     }
                 }
             }
@@ -488,6 +536,25 @@ namespace ZeroPsp.Gu
             }
 
             return words;
+        }
+
+        /// <summary>
+        /// Sets the front-facing triangle winding order used for backface culling.
+        /// </summary>
+        /// <param name="order">Front-face winding convention (<see cref="GuFrontFace"/>).</param>
+        /// <remarks>
+        /// Emits <see cref="GeCommand.FrontFace"/>. The GE register is inverted relative to <see cref="GuFrontFace"/>: it takes <c>1</c> for <see cref="GuFrontFace.Clockwise"/> and <c>0</c> for <see cref="GuFrontFace.CounterClockwise"/>.
+        /// </remarks>
+        public void FrontFace(GuFrontFace order)
+        {
+            uint registerValue = order switch
+            {
+                GuFrontFace.Clockwise => 1u,
+                GuFrontFace.CounterClockwise => 0u,
+                _ => throw new ArgumentOutOfRangeException(nameof(order), order, "Unsupported GE front-face winding order.")
+            };
+
+            SendCommand(GeCommand.FrontFace, registerValue);
         }
 
         /// <summary>
@@ -650,6 +717,18 @@ namespace ZeroPsp.Gu
                 SendCommandFloat(dataCmd, columnMajor16[colOffset + 1]);
                 SendCommandFloat(dataCmd, columnMajor16[colOffset + 2]);
             }
+        }
+
+        /// <summary>
+        /// Configures the polygon color shading model.
+        /// </summary>
+        /// <param name="mode">Shading mode (<see cref="GuShadeModel"/>).</param>
+        /// <remarks>
+        /// Emits <see cref="GeCommand.ShadeModel"/>.
+        /// </remarks>
+        public void ShadeModel(GuShadeModel mode)
+        {
+            SendCommand(GeCommand.ShadeModel, (uint)mode);
         }
 
         /// <summary>
@@ -816,6 +895,34 @@ namespace ZeroPsp.Gu
 
             SendCommand(GeCommand.TexMode, (swizzled ? 1u : 0u) | ((uint)maxMipmaps << 16));
             SendCommand(GeCommand.TexPixelFormat, (uint)format);
+        }
+
+        /// <summary>
+        /// Sets the UV texture coordinate translation offset.
+        /// </summary>
+        /// <param name="u">Horizontal texture coordinate offset.</param>
+        /// <param name="v">Vertical texture coordinate offset.</param>
+        /// <remarks>
+        /// Emits <see cref="GeCommand.TexOffsetU"/> and <see cref="GeCommand.TexOffsetV"/>.
+        /// </remarks>
+        public void TexOffset(float u, float v)
+        {
+            SendCommandFloat(GeCommand.TexOffsetU, u);
+            SendCommandFloat(GeCommand.TexOffsetV, v);
+        }
+
+        /// <summary>
+        /// Sets the UV texture coordinate scale factors.
+        /// </summary>
+        /// <param name="u">Horizontal texture coordinate scale.</param>
+        /// <param name="v">Vertical texture coordinate scale.</param>
+        /// <remarks>
+        /// Emits <see cref="GeCommand.TexScaleU"/> and <see cref="GeCommand.TexScaleV"/>.
+        /// </remarks>
+        public void TexScale(float u, float v)
+        {
+            SendCommandFloat(GeCommand.TexScaleU, u);
+            SendCommandFloat(GeCommand.TexScaleV, v);
         }
 
         /// <summary>

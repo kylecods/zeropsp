@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\..\src\ZeroPsp.Build\build\ZeroPsp.Build.props" />
+
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+    <ZeroPspTitle>ZeroPsp Smoke Test</ZeroPspTitle>
+    <ZeroPspNativeSource>$(MSBuildProjectDirectory)\smoke_main.c</ZeroPspNativeSource>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ZeroPsp.Sys\ZeroPsp.Sys.csproj" />
+    <ProjectReference Include="..\..\src\ZeroPsp.Generators\ZeroPsp.Generators.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <Import Project="..\..\src\ZeroPsp.Build\build\ZeroPsp.Build.targets" />
+</Project>

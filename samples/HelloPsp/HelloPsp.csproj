@@ -17,6 +17,9 @@
     <ProjectReference Include="..\..\src\ZeroPsp.Generators\ZeroPsp.Generators.csproj"
                       OutputItemType="Analyzer"
                       ReferenceOutputAssembly="false" />
+    <!-- Build-order only: ilc compiles the app against the Zero-mode core library this project produces. -->
+    <ProjectReference Include="..\..\src\ZeroPsp.CoreLib\ZeroPsp.CoreLib.csproj"
+                      ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <Import Project="..\..\src\ZeroPsp.Build\build\ZeroPsp.Build.targets" />

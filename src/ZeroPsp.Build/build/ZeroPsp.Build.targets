@@ -4,9 +4,11 @@
     <RunCommand>$(ZeroPspPpssppPath)</RunCommand>
   </PropertyGroup>
 
+  <!-- 'dotnet run' reads RunArguments after executing only the ComputeRunArguments target, so the
+       paths (and with them the EBOOT.PBP argument) must be prepared ahead of that target as well. -->
   <Target Name="ZeroPspPreparePaths"
           Condition="'$(ZeroTarget)' == 'psp'"
-          BeforeTargets="CoreCompile">
+          BeforeTargets="CoreCompile;ComputeRunArguments">
     <PropertyGroup>
       <CompilerGeneratedFilesOutputPath Condition="'$(CompilerGeneratedFilesOutputPath)' == ''">$(IntermediateOutputPath)zeropsp-gen</CompilerGeneratedFilesOutputPath>
       <ZeroPspTitle Condition="'$(ZeroPspTitle)' == ''">$(AssemblyName)</ZeroPspTitle>
@@ -15,13 +17,15 @@
       <ZeroPspGenDirClean>$([System.String]::Copy('$(CompilerGeneratedFilesOutputPath)').TrimEnd('\').TrimEnd('/'))</ZeroPspGenDirClean>
       <ZeroPspAsmDir>$(IntermediateOutputPath)zeropsp-asm\</ZeroPspAsmDir>
       <ZeroPspAsmDirClean>$([System.String]::Copy('$(ZeroPspAsmDir)').TrimEnd('\').TrimEnd('/'))</ZeroPspAsmDirClean>
+      <ZeroPspIrDir>$(IntermediateOutputPath)zeropsp-ir\</ZeroPspIrDir>
+      <ZeroPspIrDirClean>$([System.String]::Copy('$(ZeroPspIrDir)').TrimEnd('\').TrimEnd('/'))</ZeroPspIrDirClean>
       <ZeroPspObjDir>$(IntermediateOutputPath)zeropsp-obj\</ZeroPspObjDir>
       <ZeroPspPackageDir>$(OutputPath)psp\</ZeroPspPackageDir>
       <ZeroPspElfPath>$(ZeroPspObjDir)$(AssemblyName).elf</ZeroPspElfPath>
       <ZeroPspPrxPath>$(ZeroPspObjDir)$(AssemblyName).prx</ZeroPspPrxPath>
       <ZeroPspSfoPath>$(ZeroPspObjDir)PARAM.SFO</ZeroPspSfoPath>
       <ZeroPspEbootPath>$(ZeroPspPackageDir)EBOOT.PBP</ZeroPspEbootPath>
-      <RunArguments>$(ZeroPspPpssppArgs) &quot;$(ZeroPspEbootPath)&quot;</RunArguments>
+      <RunArguments>$(ZeroPspPpssppArgs) &quot;$([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(ZeroPspEbootPath)'))&quot;</RunArguments>
       <_ZeroPspClangInvoke>&quot;$(ZeroPspClangPath)&quot;</_ZeroPspClangInvoke>
       <_ZeroPspClangInvoke Condition="'$(ZeroPspClangSubcommand)' != ''">&quot;$(ZeroPspClangPath)&quot; $(ZeroPspClangSubcommand)</_ZeroPspClangInvoke>
     </PropertyGroup>
@@ -35,17 +39,104 @@
     <Exec Command="dotnet &quot;$(ZeroPspToolsDll)&quot; extract-asm &quot;$(ZeroPspGenDirClean)&quot; &quot;$(ZeroPspAsmDirClean)&quot;" />
   </Target>
 
+  <Target Name="ZeroPspCompileBitcode"
+          Condition="'$(ZeroTarget)' == 'psp' and '$(ZeroPspLlvmBitcode)' == '' and '$(ZeroPspNativeSource)' == '' and '$(ZeroPspIlcPath)' != ''"
+          DependsOnTargets="ZeroPspExtractAssembly">
+    <PropertyGroup>
+      <_ZeroPspCoreLibResolved>$(ZeroPspCoreLibPath)</_ZeroPspCoreLibResolved>
+      <_ZeroPspCoreLibResolved Condition="'$(_ZeroPspCoreLibResolved)' == '' and Exists('$(TargetDir)System.Private.CoreLib.dll')">$(TargetDir)System.Private.CoreLib.dll</_ZeroPspCoreLibResolved>
+      <_ZeroPspCoreLibResolved Condition="'$(_ZeroPspCoreLibResolved)' == '' and Exists('$(MSBuildThisFileDirectory)..\tools\corelib\System.Private.CoreLib.dll')">$(MSBuildThisFileDirectory)..\tools\corelib\System.Private.CoreLib.dll</_ZeroPspCoreLibResolved>
+      <_ZeroPspCoreLibResolved Condition="'$(_ZeroPspCoreLibResolved)' == '' and Exists('$(MSBuildThisFileDirectory)..\..\ZeroPsp.CoreLib\bin\$(Configuration)\net11.0\System.Private.CoreLib.dll')">$(MSBuildThisFileDirectory)..\..\ZeroPsp.CoreLib\bin\$(Configuration)\net11.0\System.Private.CoreLib.dll</_ZeroPspCoreLibResolved>
+      <_ZeroPspCoreLibDir Condition="'$(_ZeroPspCoreLibResolved)' != ''">$([System.IO.Path]::GetDirectoryName('$(_ZeroPspCoreLibResolved)'))</_ZeroPspCoreLibDir>
+    </PropertyGroup>
+
+    <Error Condition="!Exists('$(ZeroPspIlcPath)')"
+           Text="Specified ZeroPspIlcPath '$(ZeroPspIlcPath)' does not exist. Run scripts/setup.ps1 or scripts/setup.sh to install NativeAOT-LLVM ilc." />
+
+    <Error Condition="'$(_ZeroPspCoreLibResolved)' == '' or !Exists('$(_ZeroPspCoreLibResolved)')"
+           Text="Zero-mode System.Private.CoreLib.dll was not found. Build ZeroPsp.CoreLib or pass -p:ZeroPspCoreLibPath=&lt;path-to-System.Private.CoreLib.dll&gt;." />
+
+    <RemoveDir Directories="$(ZeroPspIrDir)" Condition="Exists('$(ZeroPspIrDir)')" />
+    <MakeDir Directories="$(ZeroPspIrDir)" />
+    <Delete Files="$(ZeroPspObjDir)app.o" Condition="Exists('$(ZeroPspObjDir)app.o')" />
+
+    <!-- The link step globs $(AssemblyName).*.o and keys off Exists() for the zeropsp_* intermediates,
+         so outputs left over from a previous build (fewer shards, no more P/Invokes) must not survive. -->
+    <ItemGroup>
+      <_ZeroPspStaleIlcOutputs Include="$(ZeroPspObjDir)$(AssemblyName).*.o" />
+      <_ZeroPspStaleIlcOutputs Include="$(ZeroPspObjDir)zeropsp_data.o;$(ZeroPspObjDir)zeropsp_external.o;$(ZeroPspObjDir)zeropsp_cells.o;$(ZeroPspObjDir)zeropsp_rt.o" />
+      <_ZeroPspStaleIlcOutputs Include="$(ZeroPspAsmDir)zeropsp_data.s;$(ZeroPspAsmDir)zeropsp_external.s;$(ZeroPspAsmDir)zeropsp_cells.s" />
+    </ItemGroup>
+
+    <Delete Files="@(_ZeroPspStaleIlcOutputs)" />
+
+    <ItemGroup>
+      <_ZeroPspIlcInputDlls Include="$(TargetPath)" />
+      <_ZeroPspIlcInputDlls Include="$(TargetDir)*.dll"
+                            Exclude="$(TargetPath);$(TargetDir)System.Private.CoreLib.dll;$(TargetDir)System.Runtime.dll;$(TargetDir)System.Memory.dll;$(TargetDir)System.Runtime.InteropServices.dll;$(TargetDir)System.Threading.dll" />
+      <_ZeroPspIlcRefs Include="$(_ZeroPspCoreLibResolved)" />
+      <_ZeroPspIlcRefs Include="$(_ZeroPspCoreLibDir)\*.dll"
+                       Exclude="$(_ZeroPspCoreLibResolved)" />
+    </ItemGroup>
+
+    <Exec Command="&quot;$(ZeroPspIlcPath)&quot; @(_ZeroPspIlcInputDlls->'&quot;%(Identity)&quot;', ' ') @(_ZeroPspIlcRefs->'-r &quot;%(Identity)&quot;', ' ') --nativelib --reflectiondata:none --generateunmanagedentrypoints:$(AssemblyName) --targetos:wasi --targetarch:wasm -O --wasm-global-base:1024 --codegenopt:Target=wasm32-unknown-wasip2 --codegenopt:LlvmExceptionHandlingModel=emulated --directpinvoke:$(ZeroPspDirectPInvoke) -o:&quot;$(ZeroPspIrDir)$(AssemblyName).bc&quot;" />
+
+    <Exec Condition="Exists('$(ZeroPspIrDir)$(AssemblyName).bc')"
+          Command="dotnet &quot;$(ZeroPspToolsDll)&quot; wasm-to-asm &quot;$(ZeroPspIrDir)$(AssemblyName).bc&quot; &quot;$(ZeroPspAsmDir)zeropsp_data.s&quot;" />
+
+    <Exec Condition="Exists('$(ZeroPspAsmDir)zeropsp_data.s')"
+          Command="$(_ZeroPspClangInvoke) $(ZeroPspClangAsmFlags) -c &quot;$(ZeroPspAsmDir)zeropsp_data.s&quot; -o &quot;$(ZeroPspObjDir)zeropsp_data.o&quot;" />
+
+    <Exec Condition="Exists('$(ZeroPspIrDir)$(AssemblyName).external.o')"
+          Command="dotnet &quot;$(ZeroPspToolsDll)&quot; wasm-to-asm &quot;$(ZeroPspIrDir)$(AssemblyName).external.o&quot; &quot;$(ZeroPspAsmDir)zeropsp_external.s&quot;" />
+
+    <Exec Condition="Exists('$(ZeroPspAsmDir)zeropsp_external.s')"
+          Command="$(_ZeroPspClangInvoke) $(ZeroPspClangAsmFlags) -c &quot;$(ZeroPspAsmDir)zeropsp_external.s&quot; -o &quot;$(ZeroPspObjDir)zeropsp_external.o&quot;" />
+
+    <ItemGroup>
+      <_ZeroPspIlcBcShards Include="$(ZeroPspIrDir)$(AssemblyName).*.bc" />
+    </ItemGroup>
+
+    <!-- 'zig cc' always injects its own '-c', which '-S -emit-llvm' leaves unused, so its driver warning is disabled here. -->
+    <Exec Condition="'@(_ZeroPspIlcBcShards)' != ''"
+          Command="$(_ZeroPspClangInvoke) -target $(ZeroPspTargetTriple) -Wno-override-module -Wno-unused-command-line-argument -S -emit-llvm &quot;%(_ZeroPspIlcBcShards.Identity)&quot; -o &quot;$(ZeroPspIrDir)%(_ZeroPspIlcBcShards.Filename).ll&quot;" />
+
+    <Exec Command="dotnet &quot;$(ZeroPspToolsDll)&quot; prepare-ir &quot;$(ZeroPspIrDirClean)&quot; &quot;$(ZeroPspAsmDir)zeropsp_cells.s&quot;" />
+
+    <Exec Condition="!Exists('$(ZeroPspAsmDir)zeropsp_external.s') and Exists('$(ZeroPspAsmDir)zeropsp_cells.s')"
+          Command="$(_ZeroPspClangInvoke) $(ZeroPspClangAsmFlags) -c &quot;$(ZeroPspAsmDir)zeropsp_cells.s&quot; -o &quot;$(ZeroPspObjDir)zeropsp_cells.o&quot;" />
+
+    <Exec Condition="Exists('$(ZeroPspRtPath)')"
+          Command="$(_ZeroPspClangInvoke) $(ZeroPspClangFlags) -O2 -ffreestanding -ffunction-sections -fdata-sections -c &quot;$(ZeroPspRtPath)&quot; -o &quot;$(ZeroPspObjDir)zeropsp_rt.o&quot;" />
+
+    <ItemGroup>
+      <_ZeroPspIlcLlShards Include="$(ZeroPspIrDir)$(AssemblyName).*.ll" />
+    </ItemGroup>
+
+    <Exec Condition="'@(_ZeroPspIlcLlShards)' != ''"
+          Command="$(_ZeroPspClangInvoke) $(ZeroPspClangFlags) -Wno-override-module -O2 -c &quot;%(_ZeroPspIlcLlShards.Identity)&quot; -o &quot;$(ZeroPspObjDir)%(_ZeroPspIlcLlShards.Filename).o&quot;" />
+  </Target>
+
   <Target Name="ZeroPspCompileNative"
           Condition="'$(ZeroTarget)' == 'psp'"
-          DependsOnTargets="ZeroPspExtractAssembly">
+          DependsOnTargets="ZeroPspExtractAssembly;ZeroPspCompileBitcode">
+    <Error Condition="'$(ZeroPspLlvmBitcode)' == '' and '$(ZeroPspNativeSource)' == '' and '$(ZeroPspIlcPath)' == '' and '$(ZeroPspAllowEmptyApp)' != 'true'"
+           Code="ZPSP100"
+           Text="ZeroPspLlvmBitcode (or ZeroPspIlcPath / ZeroPspNativeSource) was not specified. Without compiled MIPS32 application bitcode defining Program_Main, the resulting EBOOT.PBP contains only crt0 and exits immediately via sceKernelExitGame(). Run scripts/setup.ps1 to install NativeAOT-LLVM ilc, or pass -p:ZeroPspLlvmBitcode=&lt;path-to-app.bc&gt; (or -p:ZeroPspAllowEmptyApp=true to intentionally build a crt0-only stub)." />
+
     <Error Condition="'$(ZeroPspLlvmBitcode)' != '' and !Exists('$(ZeroPspLlvmBitcode)')"
            Text="Specified ZeroPspLlvmBitcode file '$(ZeroPspLlvmBitcode)' does not exist." />
+
+    <Error Condition="'$(ZeroPspNativeSource)' != '' and !Exists('$(ZeroPspNativeSource)')"
+           Text="Specified ZeroPspNativeSource file '$(ZeroPspNativeSource)' does not exist." />
 
     <Error Condition="'$(ZeroPspVfpuLibPath)' != '' and !Exists('$(ZeroPspVfpuLibPath)')"
            Text="Specified ZeroPspVfpuLibPath file '$(ZeroPspVfpuLibPath)' does not exist." />
 
     <PropertyGroup>
-      <_ZeroPspBitcodeArg Condition="'$(ZeroPspLlvmBitcode)' != ''">&quot;$(ZeroPspLlvmBitcode)&quot;</_ZeroPspBitcodeArg>
+      <_ZeroPspAppInput Condition="'$(ZeroPspLlvmBitcode)' != ''">$(ZeroPspLlvmBitcode)</_ZeroPspAppInput>
+      <_ZeroPspAppInput Condition="'$(_ZeroPspAppInput)' == '' and '$(ZeroPspNativeSource)' != ''">$(ZeroPspNativeSource)</_ZeroPspAppInput>
+      <_ZeroPspBitcodeArg Condition="'$(_ZeroPspAppInput)' != ''">&quot;$(_ZeroPspAppInput)&quot;</_ZeroPspBitcodeArg>
     </PropertyGroup>
 
     <Exec Command="$(_ZeroPspClangInvoke) $(ZeroPspClangAsmFlags) -c &quot;$(ZeroPspCrt0Path)&quot; -o &quot;$(ZeroPspObjDir)crt0.o&quot;" />
@@ -66,14 +157,26 @@
   <Target Name="ZeroPspLinkElf"
           Condition="'$(ZeroTarget)' == 'psp'"
           DependsOnTargets="ZeroPspCompileNative">
+    <Error Condition="'$(ZeroPspCompilerRtPath)' != '' and !Exists('$(ZeroPspCompilerRtPath)')"
+           Text="Specified ZeroPspCompilerRtPath file '$(ZeroPspCompilerRtPath)' does not exist. Run scripts/setup.ps1 or scripts/setup.sh to build libcompiler_rt.a." />
+
+    <Warning Condition="'$(ZeroPspCompilerRtPath)' == ''"
+             Code="ZPSP101"
+             Text="ZeroPspCompilerRtPath was not specified, so no compiler-rt is linked. Code that uses floating point or 64-bit division will fail to link with undefined symbols such as __addsf3 or __udivdi3. Run scripts/setup.ps1 or scripts/setup.sh to build libcompiler_rt.a, or pass -p:ZeroPspCompilerRtPath=&lt;path-to-libcompiler_rt.a&gt;." />
+
     <ItemGroup>
       <_ZeroPspObjectFiles Include="$(ZeroPspObjDir)crt0.o" />
       <_ZeroPspObjectFiles Include="$(ZeroPspObjDir)vfpu_math.o" Condition="Exists('$(ZeroPspObjDir)vfpu_math.o')" />
       <_ZeroPspObjectFiles Include="$(ZeroPspVfpuLibPath)" Condition="'$(ZeroPspVfpuLibPath)' != '' and Exists('$(ZeroPspVfpuLibPath)')" />
       <_ZeroPspObjectFiles Include="$(ZeroPspObjDir)psp_module_info.o" Condition="Exists('$(ZeroPspObjDir)psp_module_info.o')" />
       <_ZeroPspObjectFiles Include="$(ZeroPspObjDir)psp_stubs.o" Condition="Exists('$(ZeroPspObjDir)psp_stubs.o')" />
-      <_ZeroPspObjectFiles Include="$(ZeroPspObjDir)app.o" Condition="Exists('$(ZeroPspObjDir)app.o')" />
-      <_ZeroPspObjectFiles Include="$(ZeroPspCompilerRtPath)" Condition="'$(ZeroPspCompilerRtPath)' != '' and Exists('$(ZeroPspCompilerRtPath)')" />
+      <_ZeroPspObjectFiles Include="$(ZeroPspObjDir)zeropsp_rt.o" Condition="'$(_ZeroPspBitcodeArg)' == '' and Exists('$(ZeroPspObjDir)zeropsp_rt.o')" />
+      <_ZeroPspObjectFiles Include="$(ZeroPspObjDir)zeropsp_data.o" Condition="'$(_ZeroPspBitcodeArg)' == '' and Exists('$(ZeroPspObjDir)zeropsp_data.o')" />
+      <_ZeroPspObjectFiles Include="$(ZeroPspObjDir)zeropsp_external.o" Condition="'$(_ZeroPspBitcodeArg)' == '' and Exists('$(ZeroPspObjDir)zeropsp_external.o')" />
+      <_ZeroPspObjectFiles Include="$(ZeroPspObjDir)zeropsp_cells.o" Condition="'$(_ZeroPspBitcodeArg)' == '' and !Exists('$(ZeroPspObjDir)zeropsp_external.o') and Exists('$(ZeroPspObjDir)zeropsp_cells.o')" />
+      <_ZeroPspObjectFiles Include="$(ZeroPspObjDir)$(AssemblyName).*.o" Condition="'$(_ZeroPspBitcodeArg)' == ''" />
+      <_ZeroPspObjectFiles Include="$(ZeroPspObjDir)app.o" Condition="'$(_ZeroPspBitcodeArg)' != '' and Exists('$(ZeroPspObjDir)app.o')" />
+      <_ZeroPspObjectFiles Include="$(ZeroPspCompilerRtPath)" Condition="'$(ZeroPspCompilerRtPath)' != ''" />
     </ItemGroup>
 
     <Exec Command="&quot;$(ZeroPspLldPath)&quot; -T &quot;$(ZeroPspLinkerScript)&quot; --emit-relocs --gc-sections -o &quot;$(ZeroPspElfPath)&quot; @(_ZeroPspObjectFiles->'&quot;%(Identity)&quot;', ' ')" />
