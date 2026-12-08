@@ -376,6 +376,8 @@ namespace System
 
     public class Exception : Object
     {
+        // zeropsp_rt.c reads this field directly (offset 4, right after the MethodTable pointer) to report fatal
+        // exceptions on stderr, so it must remain the only instance field declared by Exception.
         private readonly string _message;
 
         public Exception()

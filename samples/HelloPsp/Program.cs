@@ -281,7 +281,7 @@ namespace HelloPsp
         #region Protected Methods
 
         /// <summary>
-        /// Renders a rotating triangle through PSP GE and overlays frame and audio telemetry on the debug screen.
+        /// Renders a rotating triangle through PSP GE and, when the debug screen is enabled, overlays frame and audio telemetry on it.
         /// </summary>
         /// <param name="frame">Frame timing snapshot for the active iteration.</param>
         /// <remarks>
@@ -326,11 +326,7 @@ namespace HelloPsp
 
             _ = Gu.Finish(submitToHardware: true);
 
-            Screen.SetCursor(0, 0);
-            Screen.WriteLine("HelloPsp - Zero C# PSP SDK (100% Safe C#)");
-            Screen.WriteLine($"Frame: {frame.FrameIndex}  Time: {frame.TotalSeconds:F2}s");
-            Screen.WriteLine(_audioMuted ? "Audio: Muted (Press X to unmute)      " : "Audio: 44.1kHz Stereo Synth (X: mute) ");
-            Screen.WriteLine("Press START to exit.");
+            DrawTelemetry(frame);
         }
 
         /// <summary>
@@ -345,8 +341,11 @@ namespace HelloPsp
             _projection.Perspective(MathF.PI / 4.0f, 480.0f / 272.0f, 0.5f, 100.0f);
             _view.LoadIdentity();
 
-            Screen.SetBackgroundColor(0x90000000u);
-            Screen.SetTextColor(0xFFFFFFFFu);
+            if (Config.EnableDebugScreen)
+            {
+                Screen.SetBackgroundColor(0x90000000u);
+                Screen.SetTextColor(0xFFFFFFFFu);
+            }
 
             HelloSynthSource synth = new();
             _audioStream = new PspAudioStream(synth, sampleCount: 512, format: PspAudioFormat.Stereo);
@@ -364,6 +363,25 @@ namespace HelloPsp
         {
             _audioStream?.Dispose();
             _audioStream = null;
+        }
+
+        #endregion
+
+        #region Private Methods
+
+        private void DrawTelemetry(PspFrameContext frame)
+        {
+            // Screen throws when PspAppConfig.EnableDebugScreen is false, so the overlay is skipped in that configuration.
+            if (!Config.EnableDebugScreen)
+            {
+                return;
+            }
+
+            Screen.SetCursor(0, 0);
+            Screen.WriteLine("HelloPsp - Zero C# PSP SDK (100% Safe C#)");
+            Screen.WriteLine($"Frame: {frame.FrameIndex}  Time: {frame.TotalSeconds:F2}s");
+            Screen.WriteLine(_audioMuted ? "Audio: Muted (Press X to unmute)      " : "Audio: 44.1kHz Stereo Synth (X: mute) ");
+            Screen.WriteLine("Press START to exit.");
         }
 
         #endregion

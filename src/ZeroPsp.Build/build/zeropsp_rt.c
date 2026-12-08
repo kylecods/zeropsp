@@ -4,6 +4,173 @@
 extern void sceKernelExitGame(void);
 
 /*
+ * Private import stubs for the syscalls the runtime itself needs to report a fatal error. They use their own symbol
+ * names, so they neither depend on nor clash with the stubs generated from an application's [PspImport] bindings.
+ * The module loader patches each "jr $ra; nop" stub into a syscall through its .lib.stub entry, exactly like the
+ * generated stubs (NID = first four bytes of SHA-1 of the function name, little-endian). Linker garbage collection
+ * drops them, and the imports they add, from applications that never reach a fatal path.
+ */
+__asm__(
+    "    .set push\n"
+    "    .set noreorder\n"
+    "    .section .rodata.sceResident.zeropsp_rt.StdioForUser,\"a\",@progbits\n"
+    "__zeropsp_rt_lib_StdioForUser:\n"
+    "    .asciz \"StdioForUser\"\n"
+    "    .section .rodata.sceResident.zeropsp_rt.IoFileMgrForUser,\"a\",@progbits\n"
+    "__zeropsp_rt_lib_IoFileMgrForUser:\n"
+    "    .asciz \"IoFileMgrForUser\"\n"
+    "\n"
+    "    .section .sceStub.text.zeropsp_rt.sceKernelStderr,\"ax\",@progbits\n"
+    "    .p2align 2\n"
+    "    .globl __zeropsp_rt_sceKernelStderr\n"
+    "    .hidden __zeropsp_rt_sceKernelStderr\n"
+    "    .type __zeropsp_rt_sceKernelStderr, @function\n"
+    "    .reloc ., R_MIPS_NONE, __zeropsp_rt_stub_sceKernelStderr\n"
+    "__zeropsp_rt_sceKernelStderr:\n"
+    "    jr $ra\n"
+    "    nop\n"
+    "    .section .rodata.sceNid.zeropsp_rt.sceKernelStderr,\"a\",@progbits\n"
+    "    .p2align 2\n"
+    "__zeropsp_rt_nid_sceKernelStderr:\n"
+    "    .word 0xF78BA90A\n"
+    "    .section .lib.stub.zeropsp_rt.sceKernelStderr,\"a\",@progbits\n"
+    "    .p2align 2\n"
+    "__zeropsp_rt_stub_sceKernelStderr:\n"
+    "    .word __zeropsp_rt_lib_StdioForUser\n"
+    "    .hword 0x0000\n"
+    "    .hword 0x4001\n"
+    "    .byte 5\n"
+    "    .byte 0\n"
+    "    .hword 1\n"
+    "    .word __zeropsp_rt_nid_sceKernelStderr\n"
+    "    .word __zeropsp_rt_sceKernelStderr\n"
+    "\n"
+    "    .section .sceStub.text.zeropsp_rt.sceIoWrite,\"ax\",@progbits\n"
+    "    .p2align 2\n"
+    "    .globl __zeropsp_rt_sceIoWrite\n"
+    "    .hidden __zeropsp_rt_sceIoWrite\n"
+    "    .type __zeropsp_rt_sceIoWrite, @function\n"
+    "    .reloc ., R_MIPS_NONE, __zeropsp_rt_stub_sceIoWrite\n"
+    "__zeropsp_rt_sceIoWrite:\n"
+    "    jr $ra\n"
+    "    nop\n"
+    "    .section .rodata.sceNid.zeropsp_rt.sceIoWrite,\"a\",@progbits\n"
+    "    .p2align 2\n"
+    "__zeropsp_rt_nid_sceIoWrite:\n"
+    "    .word 0x42EC03AC\n"
+    "    .section .lib.stub.zeropsp_rt.sceIoWrite,\"a\",@progbits\n"
+    "    .p2align 2\n"
+    "__zeropsp_rt_stub_sceIoWrite:\n"
+    "    .word __zeropsp_rt_lib_IoFileMgrForUser\n"
+    "    .hword 0x0000\n"
+    "    .hword 0x4001\n"
+    "    .byte 5\n"
+    "    .byte 0\n"
+    "    .hword 1\n"
+    "    .word __zeropsp_rt_nid_sceIoWrite\n"
+    "    .word __zeropsp_rt_sceIoWrite\n"
+    "    .set pop\n"
+    "    .text\n");
+
+extern int __zeropsp_rt_sceKernelStderr(void);
+extern int __zeropsp_rt_sceIoWrite(int fd, const void *data, int size);
+
+/* PSP user memory, including the extended partition of 64 MiB models; every managed object lives inside it. */
+#define ZEROPSP_USER_MEMORY_START 0x08000000u
+#define ZEROPSP_USER_MEMORY_END 0x0C000000u
+#define ZEROPSP_MAX_REPORTED_CHARS 0x10000
+#define ZEROPSP_REPORT_CAPACITY 384u
+
+static uint32_t zeropsp_append(char *buffer, uint32_t position, const char *text)
+{
+    while (*text != '\0' && position < ZEROPSP_REPORT_CAPACITY - 1u)
+    {
+        buffer[position++] = *text++;
+    }
+
+    return position;
+}
+
+static int zeropsp_is_user_range(const void *ptr, uint32_t size)
+{
+    uintptr_t address = (uintptr_t)ptr;
+
+    return (address & 3u) == 0u
+        && address >= ZEROPSP_USER_MEMORY_START
+        && size <= ZEROPSP_USER_MEMORY_END - ZEROPSP_USER_MEMORY_START
+        && address <= ZEROPSP_USER_MEMORY_END - size;
+}
+
+/*
+ * Writes "ZeroPsp fatal error: <exception message> [<reason>]" (or "ZeroPsp fatal error: <reason>" without an
+ * exception) to the PSP stderr descriptor, which PPSSPP records in its log and PSPLink forwards to the host.
+ * The message is read without running managed code: ZeroPsp.CoreLib lays out System.Exception as
+ * [MethodTable*][string _message] and System.String as [MethodTable*][int32 length][UTF-16 chars].
+ * Every pointer is range-checked first, and characters outside printable ASCII are written as '?'.
+ */
+static void zeropsp_report_fatal(const char *reason, const void *ex)
+{
+    char buffer[ZEROPSP_REPORT_CAPACITY];
+    uint32_t position = zeropsp_append(buffer, 0u, "ZeroPsp fatal error: ");
+
+    if (ex == (const void *)0)
+    {
+        position = zeropsp_append(buffer, position, reason);
+    }
+    else
+    {
+        const uint32_t *message = zeropsp_is_user_range(ex, 8u)
+            ? (const uint32_t *)(uintptr_t)((const uint32_t *)ex)[1]
+            : (const uint32_t *)0;
+
+        if (message != (const uint32_t *)0 && zeropsp_is_user_range(message, 8u))
+        {
+            int32_t length = (int32_t)message[1];
+            const uint16_t *chars = (const uint16_t *)(message + 2);
+
+            if (length >= 0 && length <= ZEROPSP_MAX_REPORTED_CHARS && zeropsp_is_user_range(chars, (uint32_t)length * 2u))
+            {
+                for (int32_t i = 0; i < length && position < ZEROPSP_REPORT_CAPACITY - 1u; i++)
+                {
+                    uint16_t c = chars[i];
+                    buffer[position++] = (c >= 0x20u && c < 0x7Fu) ? (char)c : '?';
+                }
+            }
+            else
+            {
+                position = zeropsp_append(buffer, position, "(unreadable message)");
+            }
+        }
+        else
+        {
+            position = zeropsp_append(buffer, position, "(no message)");
+        }
+
+        position = zeropsp_append(buffer, position, " [");
+        position = zeropsp_append(buffer, position, reason);
+        position = zeropsp_append(buffer, position, "]");
+    }
+
+    buffer[position++] = '\n';
+
+    int fd = __zeropsp_rt_sceKernelStderr();
+
+    if (fd >= 0)
+    {
+        (void)__zeropsp_rt_sceIoWrite(fd, buffer, (int)position);
+    }
+}
+
+__attribute__((noreturn)) static void zeropsp_fatal_exit(const char *reason, const void *ex)
+{
+    zeropsp_report_fatal(reason, ex);
+    sceKernelExitGame();
+    for (;;)
+    {
+    }
+}
+
+/*
  * Zero-GC bump allocator and NativeAOT-LLVM shadow-stack runtime for PSP.
  * Uses a 2 MiB static BSS heap and 8x 8 KiB shadow-stack slots (zeroed by crt0.s),
  * so at most 8 unmanaged-to-managed entries can be live at the same time.
@@ -64,10 +231,7 @@ static void *zeropsp_acquire_shadow_stack(void)
     }
 
     /* More concurrent managed entries than slots: fail fast rather than share a live shadow stack. */
-    sceKernelExitGame();
-    for (;;)
-    {
-    }
+    zeropsp_fatal_exit("more than 8 concurrent unmanaged-to-managed entries (shadow-stack slots exhausted); the application exits", (const void *)0);
 }
 
 static void zeropsp_release_shadow_stack(const void *shadow_stack)
@@ -238,42 +402,31 @@ void *RhpHandleExceptionWasmCatch(void *shadow_stack, int32_t region)
     return (void *)0;
 }
 
+/*
+ * Exception handling is not implemented: catch and finally blocks never run, so every managed throw is reported on
+ * stderr and terminates the application immediately.
+ */
 void RhpHandleUnhandledException(void *shadow_stack, void *ex)
 {
     (void)shadow_stack;
-    (void)ex;
-    sceKernelExitGame();
-    for (;;)
-    {
-    }
+    zeropsp_fatal_exit("unhandled managed exception; the application exits", ex);
 }
 
 void RhpThrowEx(void *shadow_stack, void *ex)
 {
     (void)shadow_stack;
-    (void)ex;
-    sceKernelExitGame();
-    for (;;)
-    {
-    }
+    zeropsp_fatal_exit("managed exception thrown; exception handling is not supported, so the application exits", ex);
 }
 
 void RhpRethrow(void *shadow_stack, void *ex)
 {
     (void)shadow_stack;
-    (void)ex;
-    sceKernelExitGame();
-    for (;;)
-    {
-    }
+    zeropsp_fatal_exit("managed exception rethrown; exception handling is not supported, so the application exits", ex);
 }
 
 void RhpFallbackFailFast(void)
 {
-    sceKernelExitGame();
-    for (;;)
-    {
-    }
+    zeropsp_fatal_exit("managed fail-fast requested; the application exits", (const void *)0);
 }
 
 void *memcpy(void *dst, const void *src, size_t n)

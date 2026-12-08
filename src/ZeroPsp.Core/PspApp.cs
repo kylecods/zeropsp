@@ -76,6 +76,22 @@ namespace ZeroPsp.Core
         /// <summary>
         /// Gets the active 8x8 bitmap debug text screen when <see cref="PspAppConfig.EnableDebugScreen"/> is enabled.
         /// </summary>
+        /// <exception cref="InvalidOperationException">
+        /// The application is not running, or <see cref="PspAppConfig.EnableDebugScreen"/> is <see langword="false"/>.
+        /// </exception>
+        /// <example>
+        /// <code>
+        /// if (Config.EnableDebugScreen)
+        /// {
+        ///     Screen.WriteLine("Hello");
+        /// }
+        /// </code>
+        /// </example>
+        /// <remarks>
+        /// Code that can run with the debug screen disabled must check <see cref="PspAppConfig.EnableDebugScreen"/> through
+        /// <see cref="Config"/> before using this property. On the PSP an unhandled exception terminates the application
+        /// immediately and is reported only on stderr (the PPSSPP log or PSPLink).
+        /// </remarks>
         public DebugScreen Screen => _screen ?? throw new InvalidOperationException("Screen is only available while the application is running and EnableDebugScreen is true.");
 
         #endregion
