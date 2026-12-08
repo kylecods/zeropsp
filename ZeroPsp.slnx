@@ -1,6 +1,8 @@
 <Solution>
   <Folder Name="/samples/">
     <Project Path="samples/HelloPsp/HelloPsp.csproj" />
+    <Project Path="samples/HelloZeroCSharp/HelloZeroCSharp.csproj" />
+    <Project Path="samples/PspSmokeTest/PspSmokeTest.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/ZeroPsp.Build/ZeroPsp.Sdk.csproj" />
