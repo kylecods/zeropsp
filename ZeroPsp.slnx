@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/samples/">
+    <Project Path="samples/DebugConsole/DebugConsole.csproj" />
     <Project Path="samples/HelloPsp/HelloPsp.csproj" />
     <Project Path="samples/HelloZeroCSharp/HelloZeroCSharp.csproj" />
     <Project Path="samples/PspSmokeTest/PspSmokeTest.csproj" />
@@ -15,6 +16,7 @@
     <Project Path="src/ZeroPsp.Tools/ZeroPsp.Tools.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/DebugConsole.Tests/DebugConsole.Tests.csproj" />
     <Project Path="tests/ZeroPsp.Core.Tests/ZeroPsp.Core.Tests.csproj" />
     <Project Path="tests/ZeroPsp.Generators.Tests/ZeroPsp.Generators.Tests.csproj" />
     <Project Path="tests/ZeroPsp.Gu.Tests/ZeroPsp.Gu.Tests.csproj" />

@@ -1,3 +1,4 @@
+using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -523,6 +524,102 @@ namespace System
         }
 
         public OverflowException(string message)
+            : base(message)
+        {
+        }
+    }
+
+    public class ArrayTypeMismatchException : SystemException
+    {
+        public ArrayTypeMismatchException()
+        {
+        }
+
+        public ArrayTypeMismatchException(string message)
+            : base(message)
+        {
+        }
+    }
+
+    public class DivideByZeroException : SystemException
+    {
+        public DivideByZeroException()
+        {
+        }
+
+        public DivideByZeroException(string message)
+            : base(message)
+        {
+        }
+    }
+
+    public sealed class IndexOutOfRangeException : SystemException
+    {
+        public IndexOutOfRangeException()
+        {
+        }
+
+        public IndexOutOfRangeException(string message)
+            : base(message)
+        {
+        }
+    }
+
+    public class InvalidCastException : SystemException
+    {
+        public InvalidCastException()
+        {
+        }
+
+        public InvalidCastException(string message)
+            : base(message)
+        {
+        }
+    }
+
+    public sealed class InvalidProgramException : SystemException
+    {
+        public InvalidProgramException()
+        {
+        }
+
+        public InvalidProgramException(string message)
+            : base(message)
+        {
+        }
+    }
+
+    public class NotImplementedException : SystemException
+    {
+        public NotImplementedException()
+        {
+        }
+
+        public NotImplementedException(string message)
+            : base(message)
+        {
+        }
+    }
+
+    public class NullReferenceException : SystemException
+    {
+        public NullReferenceException()
+        {
+        }
+
+        public NullReferenceException(string message)
+            : base(message)
+        {
+        }
+    }
+
+    public class PlatformNotSupportedException : SystemException
+    {
+        public PlatformNotSupportedException()
+        {
+        }
+
+        public PlatformNotSupportedException(string message)
             : base(message)
         {
         }
@@ -2107,111 +2204,84 @@ namespace Internal.Runtime.CompilerHelpers
         }
     }
 
+    // ilc calls these helpers for faults it detects in compiled code (null dereference, failed bounds or cast checks,
+    // and members or types missing from ZeroPsp.CoreLib). Each one throws, so zeropsp_rt.c reports the message on
+    // stderr and exits instead of the application hanging silently.
     internal static class ThrowHelpers
     {
         internal static void ThrowArgumentOutOfRangeException()
         {
-            while (true)
-            {
-            }
+            throw new ArgumentOutOfRangeException(null, "Specified argument was out of the range of valid values.");
         }
 
         internal static void ThrowArrayTypeMismatchException()
         {
-            while (true)
-            {
-            }
+            throw new ArrayTypeMismatchException("Attempted to access an element as a type incompatible with the array.");
         }
 
         internal static void ThrowDivideByZeroException()
         {
-            while (true)
-            {
-            }
+            throw new DivideByZeroException("Attempted to divide by zero.");
         }
 
         internal static void ThrowFileNotFoundException(int id, string fileName)
         {
-            while (true)
-            {
-            }
+            throw new InvalidProgramException(string.Concat("The compiled code references a missing file: ", fileName, "."));
         }
 
         internal static void ThrowIndexOutOfRangeException()
         {
-            while (true)
-            {
-            }
+            throw new IndexOutOfRangeException("Index was outside the bounds of the array.");
         }
 
         internal static void ThrowInvalidCastException()
         {
-            while (true)
-            {
-            }
+            throw new InvalidCastException("Specified cast is not valid.");
         }
 
         internal static void ThrowInvalidProgramException(int id)
         {
-            while (true)
-            {
-            }
+            throw new InvalidProgramException("The compiler detected an invalid program.");
         }
 
         internal static void ThrowInvalidProgramExceptionWithArgument(int id, string methodName)
         {
-            while (true)
-            {
-            }
+            throw new InvalidProgramException(string.Concat("The compiler detected an invalid program in ", methodName, "."));
         }
 
         internal static void ThrowMissingFieldException(int id, string fieldName)
         {
-            while (true)
-            {
-            }
+            throw new InvalidProgramException(string.Concat("The compiled code references a field that ZeroPsp.CoreLib does not provide: ", fieldName, "."));
         }
 
         internal static void ThrowMissingMethodException(int id, string methodName)
         {
-            while (true)
-            {
-            }
+            throw new InvalidProgramException(string.Concat("The compiled code references a method that ZeroPsp.CoreLib does not provide: ", methodName, "."));
         }
 
         internal static void ThrowNotImplementedException()
         {
-            while (true)
-            {
-            }
+            throw new NotImplementedException("The method or operation is not implemented.");
         }
 
         internal static void ThrowNullReferenceException()
         {
-            while (true)
-            {
-            }
+            throw new NullReferenceException("Object reference not set to an instance of an object.");
         }
 
         internal static void ThrowOverflowException()
         {
-            while (true)
-            {
-            }
+            throw new OverflowException("Arithmetic operation resulted in an overflow.");
         }
 
         internal static void ThrowPlatformNotSupportedException()
         {
-            while (true)
-            {
-            }
+            throw new PlatformNotSupportedException("Operation is not supported on this platform.");
         }
 
         internal static void ThrowTypeLoadException(int id, string className, string typeName)
         {
-            while (true)
-            {
-            }
+            throw new InvalidProgramException(string.Concat("The compiled code references a type that ZeroPsp.CoreLib does not provide: ", className, "."));
         }
     }
 }

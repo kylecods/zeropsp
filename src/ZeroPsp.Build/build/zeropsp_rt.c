@@ -270,9 +270,30 @@ void *RhpNewFast(void *shadow_stack, const MethodTablePrefix *mt)
     return (void *)obj;
 }
 
+void *RhpNewFastAlign8(void *shadow_stack, const MethodTablePrefix *mt)
+{
+    /* zeropsp_alloc_zeroed always returns an 8-byte aligned pointer on our 16-byte aligned BSS heap. */
+    return RhpNewFast(shadow_stack, mt);
+}
+
+void *RhpNewFastMisalign(void *shadow_stack, const MethodTablePrefix *mt)
+{
+    (void)shadow_stack;
+    uint32_t size = (mt != (const MethodTablePrefix *)0 && mt->base_size >= 8u) ? mt->base_size : 16u;
+    uint8_t *raw = (uint8_t *)zeropsp_alloc_zeroed(size + 4u);
+    uint32_t *obj = (uint32_t *)(raw + 4u);
+    obj[0] = (uint32_t)(uintptr_t)mt;
+    return (void *)obj;
+}
+
 void *RhpNewFinalizable(void *shadow_stack, const MethodTablePrefix *mt)
 {
     return RhpNewFast(shadow_stack, mt);
+}
+
+void *RhpNewFinalizableAlign8(void *shadow_stack, const MethodTablePrefix *mt)
+{
+    return RhpNewFastAlign8(shadow_stack, mt);
 }
 
 void *RhpNewArray(void *shadow_stack, const MethodTablePrefix *mt, int32_t length)
@@ -289,6 +310,11 @@ void *RhpNewArray(void *shadow_stack, const MethodTablePrefix *mt, int32_t lengt
 }
 
 void *RhpNewArrayFast(void *shadow_stack, const MethodTablePrefix *mt, int32_t length)
+{
+    return RhpNewArray(shadow_stack, mt, length);
+}
+
+void *RhpNewArrayAlign8(void *shadow_stack, const MethodTablePrefix *mt, int32_t length)
 {
     return RhpNewArray(shadow_stack, mt, length);
 }
@@ -325,6 +351,163 @@ void *ZeroPsp_Box(const MethodTablePrefix *mt, const void *data)
     return (void *)obj;
 }
 
+/*
+ * Module start-up, performed the way the NativeAOT start-up code does it. ilc describes the module in
+ * __ReadyToRunHeader: a 16-byte header followed by 16-byte rows of { section id, flags, start, end }.
+ *   - GCStaticRegion (201) lists the GC static base of every type with reference-type static fields. Each base word
+ *     initially holds its static block's MethodTable with bit 0 set ("not allocated yet"); bit 1 means the next word
+ *     points to preinitialized field data that has to be copied into the block. The block is allocated here and the
+ *     base word replaced by the object pointer, which managed code then loads directly.
+ *   - EagerCctor (205) lists the static constructors, which ZeroPsp.CoreLib runs eagerly because it has no lazy
+ *     class-constructor runner, and ModuleInitializerList (213) lists [ModuleInitializer] methods. Both hold
+ *     managed functions taking the shadow-stack pointer and run in table order.
+ *   - ThreadStaticRegion (202) is not supported; an application that declares [ThreadStatic] fields exits with a
+ *     report instead of running on uninitialized storage.
+ */
+#define ZEROPSP_READYTORUN_SIGNATURE 0x00525452u
+#define ZEROPSP_READYTORUN_MAJOR_VERSION 17u
+#define ZEROPSP_SECTION_GC_STATIC_REGION 201
+#define ZEROPSP_SECTION_THREAD_STATIC_REGION 202
+#define ZEROPSP_SECTION_EAGER_CCTOR 205
+#define ZEROPSP_SECTION_MODULE_INITIALIZER_LIST 213
+#define ZEROPSP_GC_STATIC_UNINITIALIZED 1u
+#define ZEROPSP_GC_STATIC_HAS_PREINITIALIZED_DATA 2u
+#define ZEROPSP_GC_STATIC_FLAG_MASK 3u
+
+typedef struct ZeroPspReadyToRunHeader
+{
+    uint32_t signature;
+    uint16_t major_version;
+    uint16_t minor_version;
+    uint32_t flags;
+    uint16_t section_count;
+    uint8_t entry_size;
+    uint8_t entry_type;
+} ZeroPspReadyToRunHeader;
+
+typedef struct ZeroPspModuleSection
+{
+    int32_t section_id;
+    int32_t flags;
+    const void *start;
+    const void *end;
+} ZeroPspModuleSection;
+
+typedef void (*ZeroPspManagedInitializer)(void *shadow_stack);
+
+extern const ZeroPspReadyToRunHeader __ReadyToRunHeader;
+
+/* Set by the first unmanaged-to-managed entry (Program_Main on the module start thread, before managed code can
+   create threads or register callbacks), so it needs no atomic access. */
+static uint32_t g_zeropsp_module_initialized = 0u;
+
+static const ZeroPspModuleSection *zeropsp_find_section(const ZeroPspReadyToRunHeader *header, int32_t section_id)
+{
+    const ZeroPspModuleSection *rows = (const ZeroPspModuleSection *)(header + 1);
+
+    for (uint32_t i = 0u; i < header->section_count; i++)
+    {
+        if (rows[i].section_id == section_id)
+        {
+            return &rows[i];
+        }
+    }
+
+    return (const ZeroPspModuleSection *)0;
+}
+
+static void zeropsp_initialize_gc_statics(const ZeroPspModuleSection *section)
+{
+    uintptr_t *const *entry = (uintptr_t *const *)section->start;
+    uintptr_t *const *end = (uintptr_t *const *)section->end;
+
+    for (; entry < end; entry++)
+    {
+        uintptr_t *base = *entry;
+        uintptr_t value = base[0];
+
+        if ((value & ZEROPSP_GC_STATIC_UNINITIALIZED) == 0u)
+        {
+            continue;
+        }
+
+        const MethodTablePrefix *mt = (const MethodTablePrefix *)(value & ~(uintptr_t)ZEROPSP_GC_STATIC_FLAG_MASK);
+        uint8_t *block = (uint8_t *)RhpNewFast((void *)0, mt);
+
+        if ((value & ZEROPSP_GC_STATIC_HAS_PREINITIALIZED_DATA) != 0u && mt->base_size > 8u)
+        {
+            /* The field data follows the MethodTable pointer; base_size also counts the 4-byte object header. */
+            const uint8_t *data = (const uint8_t *)base[1];
+
+            for (uint32_t i = 0u; i < mt->base_size - 8u; i++)
+            {
+                block[4u + i] = data[i];
+            }
+        }
+
+        base[0] = (uintptr_t)block;
+    }
+}
+
+static void zeropsp_run_managed_initializers(const ZeroPspModuleSection *section, void *shadow_stack)
+{
+    if (section == (const ZeroPspModuleSection *)0)
+    {
+        return;
+    }
+
+    const ZeroPspManagedInitializer *initializer = (const ZeroPspManagedInitializer *)section->start;
+    const ZeroPspManagedInitializer *end = (const ZeroPspManagedInitializer *)section->end;
+
+    for (; initializer < end; initializer++)
+    {
+        (*initializer)(shadow_stack);
+    }
+}
+
+static void zeropsp_initialize_module(void *shadow_stack)
+{
+    const ZeroPspReadyToRunHeader *header = &__ReadyToRunHeader;
+
+    if (header->signature != ZEROPSP_READYTORUN_SIGNATURE
+        || header->major_version != ZEROPSP_READYTORUN_MAJOR_VERSION
+        || header->entry_size != (uint8_t)sizeof(ZeroPspModuleSection))
+    {
+        zeropsp_fatal_exit("the NativeAOT module header is not the version this runtime supports; rebuild with the ilc installed by scripts/setup", (const void *)0);
+    }
+
+    const ZeroPspModuleSection *thread_statics = zeropsp_find_section(header, ZEROPSP_SECTION_THREAD_STATIC_REGION);
+
+    if (thread_statics != (const ZeroPspModuleSection *)0 && thread_statics->end != thread_statics->start)
+    {
+        zeropsp_fatal_exit("[ThreadStatic] fields are not supported by the ZeroPsp runtime; the application exits", (const void *)0);
+    }
+
+    const ZeroPspModuleSection *gc_statics = zeropsp_find_section(header, ZEROPSP_SECTION_GC_STATIC_REGION);
+
+    if (gc_statics != (const ZeroPspModuleSection *)0)
+    {
+        zeropsp_initialize_gc_statics(gc_statics);
+    }
+
+    zeropsp_run_managed_initializers(zeropsp_find_section(header, ZEROPSP_SECTION_EAGER_CCTOR), shadow_stack);
+    zeropsp_run_managed_initializers(zeropsp_find_section(header, ZEROPSP_SECTION_MODULE_INITIALIZER_LIST), shadow_stack);
+}
+
+/* Claims a shadow-stack slot for an unmanaged-to-managed entry; the first entry also initializes the module on it. */
+static void *zeropsp_enter_managed(void)
+{
+    void *shadow_stack = zeropsp_acquire_shadow_stack();
+
+    if (g_zeropsp_module_initialized == 0u)
+    {
+        g_zeropsp_module_initialized = 1u;
+        zeropsp_initialize_module(shadow_stack);
+    }
+
+    return shadow_stack;
+}
+
 void RhpAssignRef(void **dst, void *val)
 {
     *dst = val;
@@ -348,7 +531,7 @@ void RhpAssignRefAVLocation(void **dst, void *val)
 void *RhpReversePInvoke(int32_t frame)
 {
     (void)frame;
-    return zeropsp_acquire_shadow_stack();
+    return zeropsp_enter_managed();
 }
 
 void RhpReversePInvokeReturn(void *shadow_stack)
@@ -387,7 +570,7 @@ void *RhpReversePInvokeAndPushSparseVirtualUnwindFrame(int32_t frame, void *unwi
     (void)frame;
     (void)unwind_info;
     (void)region;
-    return zeropsp_acquire_shadow_stack();
+    return zeropsp_enter_managed();
 }
 
 void RhpReversePInvokeReturnAndPopSparseVirtualUnwindFrame(void *shadow_stack)
